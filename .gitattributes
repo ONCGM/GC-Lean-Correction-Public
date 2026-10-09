@@ -1,0 +1,10 @@
+# Normalize text in Git; keep the original G-code fixture bytes intact.
+* text=auto
+*.cpp text eol=lf
+*.h text eol=lf
+*.hpp text eol=lf
+*.md text eol=lf
+*.json text eol=lf
+*.cmake text eol=lf
+CMakeLists.txt text eol=lf
+*.gcode -text

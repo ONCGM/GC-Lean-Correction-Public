@@ -1,6 +1,6 @@
 # GC Lean Correction
 
-Planning package · 8 October 2026
+Planning package · 8 October 2026; development starter · 9 October 2026
 
 Project root: C:\Users\Pereira\Desktop\GC-Lean-Correction
 
@@ -15,7 +15,19 @@ The first user is the project owner, using a generic GRBL controller and differe
 - [Build roadmap](docs/ROADMAP.md): small implementation stages with acceptance checks.
 - [Decisions and defaults](docs/DECISIONS.md): confirmed choices, proposed defaults, and details settled through implementation experiments.
 
-The three interview rounds are complete. The documents distinguish requirements from planning assumptions. No further interview is required to finish this plan. Implementation has not started.
+The three interview rounds are complete. The documents distinguish requirements from planning assumptions. No further interview is required to finish this plan. Development setup has started; correction features have not been implemented.
+
+## Open the development starter
+
+In Visual Studio, use **File > Open > Folder**, select this repository, and
+choose the `windows-debug` CMake preset. The first target is `gc_lean_setup`,
+a small console program. The optional `gc_lean_desktop` target contains a Qt
+starter window and remains disabled until Qt is installed.
+
+Read [the development walkthrough](docs/DEVELOPMENT.md) for file explanations,
+build/debug steps, memory checking, and the recorded toolchain state.
+The current setup still needs the Windows SDK headers/libraries to build;
+Qt is also pending. The feature roadmap below is unchanged.
 
 ## Implementation direction
 

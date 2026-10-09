@@ -1,0 +1,17 @@
+# Generated builds and temporary experiments.
+/out/
+/build/
+/work/
+
+# Visual Studio's local cache and personal settings.
+/.vs/
+*.user
+*.suo
+/CMakeUserPresets.json
+
+# Keep compiled outputs out of source control if built outside out/ by mistake.
+*.obj
+*.pdb
+*.ilk
+*.exe
+*.dll
