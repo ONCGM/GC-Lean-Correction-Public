@@ -6,8 +6,8 @@ The feature stages below are part of the planned first release. A working early 
 
 ## Preparation: set up the C++ toolchain and capture references
 
-- Set up the proposed C++20, Qt 6 Widgets, and CMake stack. Verify an installed compiler/Qt kit before installing anything, and pin compatible versions.
-- Create gc_lean_core, gc_lean_desktop, and gc_lean_tests as CMake targets with minimal dependencies. Keep the core independent of Qt and OS APIs; write the desktop UI in C++.
+- Set up C++20, wxWidgets, and CMake. The 9 October starter builds on Windows; see DEVELOPMENT.md for versions and checks. Other platforms remain unverified.
+- Add gc_lean_core and gc_lean_tests alongside gc_lean_desktop when correction work begins. Keep the core independent of wxWidgets and OS APIs; write the desktop UI in C++.
 - Add shared configure/build/test presets with local toolchain paths kept outside versioned files. Start on Windows and prepare the same workflow for Linux and macOS native builds.
 - Copy the known-good script, original sample bytes, and corrected reference output into a clearly labeled regression-fixture directory. Retain the UTF-16 BOM.
 - Record the original command/settings and source hash. Keep the script as a historical behavior reference; port its regression cases into compiled C++ tests so Node is not required to run the app or tests.
@@ -105,7 +105,7 @@ Acceptance checks:
 - An edited setting cannot export stale results from a previous calculation.
 - Cancellation leaves input and final output files intact.
 - Reopening a saved job detects changed source contents.
-- The installed C++ application launches without a development terminal, with its required Qt runtime files packaged.
+- The installed C++ application launches without a development terminal, with its required wxWidgets and compiler runtime files packaged.
 - On each platform claimed as supported, the shared presets build and test successfully, the grid/file workflow passes a native smoke check, and the package opens on that platform.
 
 ## Release verification
@@ -141,5 +141,5 @@ Automated file validation does not establish physical calibration. A user-run te
 
 ## Next implementation slice
 
-Start with one Qt Widgets window written in C++, Open/Save, the existing plane parameters, and a tested C++ core pipeline for the known source file. Keep its code small enough to understand in one sitting. Then add the grid editor against a working export engine.
+The wxWidgets starter window is implemented. Propose the next small slice for approval: a standard C++ plane-offset function and numerical tests. Then connect a tested core pipeline to Open/Save and the existing plane parameters in the desktop UI. Keep each slice small enough to understand in one sitting; add the grid editor against a working export engine.
 

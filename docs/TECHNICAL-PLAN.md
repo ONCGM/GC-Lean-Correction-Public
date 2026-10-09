@@ -4,30 +4,30 @@ The owner has confirmed C++ for the complete app and prefers a multi-platform wo
 
 ## C++ desktop stack
 
-Use C++20, Qt 6 Widgets, and CMake as the proposed starting stack. Write both UI layout/behavior and the correction engine in C++. Keep CMake and JSON for build configuration and saved data. Qt Widgets includes desktop controls, model/view facilities, and interactive 2D graphics suitable for the point grid ([Qt Widgets documentation](https://doc.qt.io/qt-6/qtwidgets-index.html)).
+Use C++20, wxWidgets, and CMake. The owner selected wxWidgets on 9 October 2026, replacing the original Qt proposal. Write both UI layout/behavior and the correction engine in C++. Keep CMake and JSON for build configuration and saved data. The starter uses wxWidgets 3.3.3; the editable grid canvas remains future work.
 
 | Layer | Proposed choice | Purpose |
 | --- | --- | --- |
 | Language | C++20 | One application language for the engine, UI, and tests. |
-| UI | Qt 6 Widgets, code-defined layouts | Grid canvas, point inspector, forms, file dialogs, and reports. |
+| UI | wxWidgets, code-defined layouts | Grid canvas, point inspector, forms, file dialogs, and reports. |
 | Engine | Standard C++ library target | Portable parsing, geometry, correction, and reporting logic. |
 | Build | CMake with shared presets | Repeatable configure/build/test steps across native toolchains. |
-| Tests | C++ tests, proposed Qt Test harness, registered with CTest | Reuse the selected toolkit for tests while keeping the engine itself independent of Qt. |
-| Settings/report I/O | Qt adapters around versioned JSON and engine data | Platform-appropriate paths and storage without exposing UI types in core APIs. |
+| Tests | Standard C++ test executable registered with CTest | Exercise the engine without requiring a GUI toolkit. Choose a test library later if needed. |
+| Settings/report I/O | Desktop adapters around versioned JSON and engine data | Platform-appropriate paths and storage without exposing UI types in core APIs; JSON library not yet selected. |
 
-Qt documents building C++ Widgets applications with CMake in its [CMake guide](https://doc.qt.io/qt-6/cmake-get-started.html); [Qt Test](https://doc.qt.io/qt-6/qttest-index.html) supplies the proposed test harness. Select and pin a mutually compatible Qt release, compiler, CMake version, and preset schema during setup. The previous JavaScript script remains a historical behavior reference; the app and its regression tests run as compiled C++.
+CMake's [FindwxWidgets module](https://cmake.org/cmake/help/latest/module/FindwxWidgets.html) provides the imported target used by the desktop executable. The shared project requires CMake 3.27 or newer for that target; the local Visual Studio 2026 preset requires a generator supporting that IDE (verified with bundled CMake 4.3.1). The previous JavaScript script remains a historical behavior reference; the app and its regression tests run as compiled C++.
 
-The planning-session PATH check did not find CMake, cl, or gcc. Check installed IDE/Qt kits and compiler environments before concluding they need installation. Toolchain installation is an implementation setup task.
+The compiler, Windows SDK, and wxWidgets development package are now installed. See [the development walkthrough](DEVELOPMENT.md) for exact versions, commands, and verification results.
 
 ## Multi-platform workflow
 
-Build native binaries from one codebase on each target OS. Qt lists supported Windows, Linux, and macOS configurations, with compiler/OS details depending on its release ([supported platforms](https://doc.qt.io/qt-6/supported-platforms.html)). This supports the desired workflow without requiring a single Windows machine to cross-compile every package.
+Build native binaries from one codebase on each target OS using the appropriate [wxWidgets port](https://wxwidgets.org/about/). This supports the desired workflow without requiring a single Windows machine to cross-compile every package. Only Windows has been verified so far.
 
-- Windows: first development and delivery target; use a supported MSVC/Qt combination.
+- Windows: first development and delivery target; verify the MSVC/wxWidgets combination.
 - Linux: add a matching GCC or Clang build and test run early when a runner is available.
-- macOS: use an appropriate Apple Clang/Qt build environment when available; validate before claiming support.
-- Keep OS-specific packaging and integrations in small adapters. Use standard filesystem/Qt path APIs and platform settings locations, with no hard-coded Desktop paths in application behavior.
-- Track shared CMakePresets.json configuration. Keep local Qt/compiler paths in untracked CMakeUserPresets.json; this split follows the [CMake preset guidance](https://cmake.org/cmake/help/latest/manual/cmake-presets.7.html).
+- macOS: use an appropriate Apple Clang/wxWidgets build environment when available; validate before claiming support.
+- Keep OS-specific packaging and integrations in small adapters. Use standard filesystem/wxWidgets path APIs and platform settings locations, with no hard-coded Desktop paths in application behavior.
+- Track shared CMakePresets.json configuration. Keep local wxWidgets/compiler paths in untracked CMakeUserPresets.json; this split follows the [CMake preset guidance](https://cmake.org/cmake/help/latest/manual/cmake-presets.7.html).
 - Use the same configure, build, and test preset workflow from the command line or a CMake-capable IDE. IDE selection does not change the project format.
 - Add CI build/test jobs when the repository and runners are available. Compare geometry and diagnostics using the same fixtures across platforms, allowing only declared numeric/output tolerances.
 
@@ -35,7 +35,7 @@ Windows delivery need not wait for Linux/macOS installers. Keep source/build por
 
 ## Small, readable architecture
 
-Use three CMake targets initially: gc_lean_core, gc_lean_desktop, and gc_lean_tests, organized under src/core, src/desktop, and tests. The core uses standard C++ types and has no Qt or OS-specific API dependency. The desktop and test-harness targets link their own Qt components. Keep file dialogs, settings storage, and UI concerns out of the numerical engine. Avoid a plugin framework or a large dependency-injection setup at the start.
+When feature implementation begins, use gc_lean_core, gc_lean_desktop, and gc_lean_tests, organized under src/core, src/desktop, and tests. The setup starter currently has gc_lean_setup and gc_lean_desktop only. The future core and numerical tests use standard C++ types without wxWidgets or OS-specific API dependencies. Only the desktop target links wxWidgets. Keep file dialogs, settings storage, and UI concerns out of the numerical engine. Avoid a plugin framework or a large dependency-injection setup at the start.
 
 | Component | Responsibility |
 | --- | --- |

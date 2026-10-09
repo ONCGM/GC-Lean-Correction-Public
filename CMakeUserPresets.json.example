@@ -1,0 +1,72 @@
+{
+  "version": 3,
+  "configurePresets": [
+    {
+      "name": "wx-local",
+      "hidden": true,
+      "environment": {
+        "GC_LEAN_WX_DIR": "$env{LOCALAPPDATA}/wx/3.3.3"
+      },
+      "cacheVariables": {
+        "BUILD_TESTING": "ON",
+        "GC_LEAN_BUILD_DESKTOP": "ON",
+        "wxWidgets_ROOT_DIR": "$env{GC_LEAN_WX_DIR}",
+        "wxWidgets_LIB_DIR": "$env{GC_LEAN_WX_DIR}/lib/vc14x_x64_dll",
+        "wxWidgets_CONFIGURATION": "mswu",
+        "GC_LEAN_RUNTIME_DLLS": "$env{GC_LEAN_WX_DIR}/lib/vc14x_x64_dll/wxbase333u$<$<CONFIG:Debug>:d>_vc14x_x64.dll;$env{GC_LEAN_WX_DIR}/lib/vc14x_x64_dll/wxmsw333u$<$<CONFIG:Debug>:d>_core_vc14x_x64.dll"
+      }
+    },
+    {
+      "name": "windows-wx",
+      "displayName": "wxWidgets - Visual Studio 2026 x64",
+      "inherits": "wx-local",
+      "generator": "Visual Studio 18 2026",
+      "architecture": "x64",
+      "binaryDir": "${sourceDir}/out/build/${presetName}",
+      "cacheVariables": {
+        "CMAKE_CONFIGURATION_TYPES": "Debug;Release"
+      }
+    },
+    {
+      "name": "windows-wx-asan",
+      "displayName": "wxWidgets - AddressSanitizer (developer terminal)",
+      "inherits": ["wx-local", "windows-asan"],
+      "generator": "NMake Makefiles"
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "windows-wx-debug",
+      "configurePreset": "windows-wx",
+      "configuration": "Debug"
+    },
+    {
+      "name": "windows-wx-release",
+      "configurePreset": "windows-wx",
+      "configuration": "Release"
+    },
+    {
+      "name": "windows-wx-asan",
+      "configurePreset": "windows-wx-asan"
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "windows-wx-debug",
+      "configurePreset": "windows-wx",
+      "configuration": "Debug",
+      "output": { "outputOnFailure": true }
+    },
+    {
+      "name": "windows-wx-release",
+      "configurePreset": "windows-wx",
+      "configuration": "Release",
+      "output": { "outputOnFailure": true }
+    },
+    {
+      "name": "windows-wx-asan",
+      "configurePreset": "windows-wx-asan",
+      "output": { "outputOnFailure": true }
+    }
+  ]
+}

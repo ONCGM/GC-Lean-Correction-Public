@@ -26,12 +26,13 @@ The interview ended after round 3, followed by the owner's clarification confirm
 | C18 | Clamp values beyond Z limits, export, and list the actual affected lines. A count alone is insufficient. |
 | C19 | Include optional feed customization for travel/writing and XY/Z-related motion categories. |
 | C20 | Line & Form is highly configurable and has flexible export options, according to the owner. Treat it as a low compatibility concern and configure a supported export profile. |
+| C21 | Use wxWidgets for the desktop UI in place of the earlier Qt proposal; the owner installed wxWidgets 3.3.3 and approved its integration on 9 October 2026. |
 
 ## Proposed defaults
 
 | ID | Default and reason |
 | --- | --- |
-| P01 | Proposed stack: C++20, Qt 6 Widgets with UI/layouts written in C++, CMake presets, and CTest with a C++ test harness. C++ is confirmed; toolkit and build details are implementation recommendations. |
+| P01 | Development baseline: C++20, wxWidgets with UI/layouts written in C++, CMake presets, and CTest with a C++ test executable. C++ and wxWidgets are confirmed; future numerical tests will not depend on the GUI toolkit. |
 | P02 | Local/offline file processing; no controller connection in the first release. This keeps the scope aligned with the requested workflow. |
 | P03 | A fresh calibration starts with zero offsets and source heights preserved. Offer the current script settings as a named example preset rather than silently applying them to every job. |
 | P04 | Begin in Plane mode with continuous endpoint correction, matching the repaired script. Remember the user's later selection. Grid mode can enable subdivision with editable initial targets of 1 mm maximum length and 0.01 mm Z error. |
@@ -62,7 +63,7 @@ These are implementation tasks, not another interview round:
 2. Select the local smooth patch method and global solver after the bounded surface comparison in Stage 4. Require continuity, exact-fit behavior, editable smoothing, and usable path-height bounds.
 3. Define tolerance-aware point matching for resize recovery and robust topology checks, including near-coincident points.
 4. Define source pen-state profiles from actual files. Multiple Z levels must not be flattened or classified solely by comments.
-5. Verify a compatible Qt 6/C++20/compiler combination and pin dependencies. Select platform-specific packaging and C++ numerical dependencies while keeping the product behavior shared.
+5. Maintain a verified wxWidgets/C++20/compiler combination and record dependency versions. Select platform-specific packaging and C++ numerical dependencies while keeping the product behavior shared.
 6. Set performance limits from measured file/grid sizes. Do not sacrifice precision silently to make a large file appear successful.
 
 ## Reference facts from the repair
