@@ -1,0 +1,61 @@
+#pragma once
+
+#include "core/correction.h"
+
+#include <wx/frame.h>
+
+#include <array>
+#include <filesystem>
+#include <memory>
+#include <thread>
+
+class wxButton;
+class wxCheckBox;
+class wxChoice;
+class wxNotebook;
+class wxStaticText;
+class wxTextCtrl;
+class ChangeList;
+
+class MainFrame final : public wxFrame {
+public:
+    MainFrame();
+    ~MainFrame() override;
+
+private:
+    enum Field : std::size_t {
+        x_min, x_max, x_low, x_high, y_min, y_max, y_low, y_high,
+        source_up, drawing_max, override_up, override_down, min_z, max_z, field_count
+    };
+    struct Completion {
+        std::size_t revision{};
+        lean::Settings settings;
+        std::shared_ptr<const lean::Source> source;
+        lean::Result result;
+    };
+
+    std::array<wxTextCtrl*, field_count> fields_{};
+    wxCheckBox *up_enabled_{}, *down_enabled_{}, *minimum_enabled_{},
+               *maximum_enabled_{}, *assumptions_{};
+    wxChoice* frequency_{};
+    wxButton *open_{}, *calculate_{}, *cancel_{}, *export_{};
+    wxStaticText *path_label_{}, *summary_{};
+    wxNotebook* notebook_{};
+    wxTextCtrl *input_preview_{}, *output_preview_{}, *messages_{};
+    ChangeList* changes_{};
+    std::shared_ptr<const lean::Source> source_;
+    std::shared_ptr<Completion> completed_;
+    std::filesystem::path input_path_;
+    std::jthread worker_;
+    std::size_t revision_{};
+    bool busy_{};
+
+    void invalidate();
+    void update_buttons();
+    void set_settings(const lean::Settings& settings);
+    lean::Settings read_settings() const;
+    void open_file();
+    void calculate();
+    void receive(wxThreadEvent& event);
+    void export_file();
+};

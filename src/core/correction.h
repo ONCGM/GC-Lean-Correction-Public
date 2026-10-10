@@ -1,0 +1,93 @@
+#pragma once
+
+#include <cstddef>
+#include <optional>
+#include <stop_token>
+#include <string>
+#include <string_view>
+#include <vector>
+
+// This module uses standard C++ only. It owns its data, not GUI controls.
+namespace lean {
+
+inline constexpr std::size_t max_input_bytes = 32 * 1024 * 1024;
+inline constexpr double max_coordinate = 1'000'000'000.0;
+
+struct Source {
+    std::string name;
+    std::string text; // Valid UTF-8 without a BOM; original line endings retained.
+    std::string encoding;
+    std::size_t byte_count{};
+};
+
+enum class Frequency { continuous, pen_down };
+
+struct Axis {
+    double minimum{};
+    double maximum{120};
+    double offset_min{};
+    double offset_max{};
+};
+
+struct Settings {
+    Axis x;
+    Axis y{0, 250, 0, 0};
+    double source_up{2};
+    double drawing_z_max{0}; // Z <= this is drawing; source_up is travel.
+    std::optional<double> override_up;
+    std::optional<double> override_down;
+    std::optional<double> minimum_z;
+    std::optional<double> maximum_z;
+    Frequency frequency{Frequency::continuous};
+    bool assume_mm_absolute{true};
+};
+
+struct Diagnostic {
+    std::size_t line{}; // One-based source line; zero denotes a job-level message.
+    bool error{};
+    std::string message;
+};
+
+struct Change {
+    std::size_t source_line{};
+    std::size_t output_line{};
+    std::optional<int> source_n;
+    std::optional<double> x;
+    std::optional<double> y;
+    double original_z{};
+    double requested_z{};
+    double written_z{};
+    bool inserted{};
+    bool clamped{};
+    bool drawing{};
+    std::string reason;
+};
+
+struct Result {
+    bool success{};
+    bool cancelled{};
+    std::string output;
+    std::vector<Diagnostic> diagnostics;
+    std::vector<Change> changes;
+    std::size_t line_count{};
+    std::size_t inserted{};
+    std::size_t replaced{};
+    std::size_t clamped{};
+    std::optional<double> x_min, x_max, y_min, y_max;
+    std::optional<double> drawing_min, drawing_max;
+    std::vector<double> source_z_levels;
+};
+
+Source decode(std::string_view bytes, std::string name = {});
+Settings example_settings();
+double plane_offset(double x, double y, const Settings& settings);
+Result calculate(const Source& source, const Settings& settings,
+                 std::stop_token stop = {});
+// Used again immediately before export to reject stale/tampered output.
+void validate_output(const Source& source, const Result& result,
+                     std::stop_token stop = {});
+std::string make_report(const Source& source, const Settings& settings,
+                        const Result& result);
+std::string number(double value, int decimals = 4);
+
+} // namespace lean

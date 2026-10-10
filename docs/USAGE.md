@@ -1,0 +1,113 @@
+# Using the plane-compensation build
+
+This development build processes one file locally. It does not connect to a
+controller or move a machine. Grid editing, saved calibration, subdivisions,
+outside-area policies, feed overrides, and pen-up clearance are future work.
+
+## First run with the reference drawing
+
+1. Run `out/build/windows-wx/Release/gc_lean_desktop.exe`.
+2. Choose **Open G-code** and select the original `output.gcode` on the Desktop
+   (or `tests/fixtures/original.gcode`).
+3. Click **Load example calibration**. This explicitly loads X 0–120 with
+   offsets 0 to -2 mm, Y 0–250 with offsets 0 to -0.5 mm, source pen-up Z 2,
+   drawing Z at/below -11.5, and minimum corrected Z -15.
+4. Click **Calculate**. Expect **76 Z words written, 842 added, 0 clamped**,
+   with drawing Z from **-13.6116 to -11.7125 mm**.
+5. Inspect **Changes** and **Messages**. Double-clicking a Changes row selects
+   its line in the Output preview, if that line fits in the preview.
+6. Choose **Export** and a new filename. The app saves that G-code file and
+   a report alongside it: `name.corrected.gcode.report.json`.
+
+The example describes the historical fixture, not a calibration measurement
+of any new workpiece. For another file, enter the appropriate area, offsets,
+and source heights before calculating. The calibration must use the same work
+coordinate frame as the G-code.
+
+## What the controls mean
+
+The four plane offsets are added together after interpolation along each axis:
+
+```text
+u = (X - Xmin) / (Xmax - Xmin)
+v = (Y - Ymin) / (Ymax - Ymin)
+offset = XoffsetMin + (XoffsetMax - XoffsetMin) * u
+       + YoffsetMin + (YoffsetMax - YoffsetMin) * v
+requested Z = source drawing Z (or its override) + offset
+```
+
+Both X and Y maximums must exceed their minimums. All drawing moves must stay
+inside this rectangle. Travel while the source pen is up can go outside it.
+
+**Source pen heights** classify the original file. A Z value within less than
+0.001 mm of Pen-up Z is up; a value at/below the drawing threshold is down.
+Values between those ranges are rejected with a source-line message. Multiple
+original drawing depths are preserved unless **Override drawing Z** is on.
+Source classification always uses original Z, not the corrected height.
+
+The independent overrides replace the drawing base height or explicit pen-up
+Z commands. The optional minimum/maximum apply to corrected Z values, including
+an enabled pen-up override. Untouched original pen-up values are preserved.
+These controls do not check pen-up clearance over the surface.
+
+**Continuous** evaluates every drawing endpoint, inserting Z if necessary.
+**Simple** changes only explicit drawing Z commands; later drawing moves hold
+that emitted height until another explicit Z command. No new segments are
+created in either mode.
+
+Changed Z words use four decimal places. A limit between representable values
+is moved inward before serialization so rounding cannot write beyond it.
+Requested and written values remain visible. Near a rounding tie, C++ output
+can differ from the old JavaScript reference by 0.0001 mm; the tests separately
+check that each unclamped result is within half a quantum of its requested Z.
+Original XY words, feeds, comments, and line endings retain their source text.
+Old duration/count comments remain source metadata, not recalculated estimates.
+
+## Supported file profile
+
+- UTF-8 (with or without BOM), or BOM-marked UTF-16 LE/BE; malformed text is rejected.
+- Absolute millimeter G0/G1 with omitted/modal axes, positive known G1 feed,
+  semicolon/parenthesis comments, and optional N line numbers.
+- Establish source Z before XY travel, and known X/Y before drawing.
+  Use separate lift/lower commands when changing between pen-up and drawing.
+- G21, G90, G17, G94, G40; G49 only before motion; one initial G54–G59 frame.
+  G80 clears the motion mode and requires G0/G1 before subsequent axes.
+- G4 with nonnegative P and no axes; M0/M1/M2/M30, M3/M4/M5, M8/M9, and
+  nonnegative S are preserved. Pen state must still be expressed with Z.
+- Missing G21/G90 uses the visible **Assume mm / absolute if omitted** option
+  and produces a report note. Turn it off to require explicit declarations.
+
+Arcs, relative/inch moves, probing, offset changes, other coordinate transforms,
+unknown commands, rapid G0 while drawing, mixed XY/pen-state transitions, and
+executable words after M2/M30 block calculation with an explanation. Unsupported
+syntax is not silently passed through. This profile is intentionally limited
+to the first usable plane build.
+
+Resource limits are 32 MiB input bytes, 250,000 text lines, 64 KiB per line,
+128 words per line, and numeric magnitudes at most 1e9. Exceeding a limit is an
+error. Input/Output previews show at most 200,000 UTF-8 bytes; export keeps the
+complete validated output. Messages/report include source XY bounds and up to
+100 distinct source Z levels for inspection.
+
+## Calculation and export behavior
+
+Every calculation starts from the loaded original, so Calculate does not
+accumulate correction. Editing settings invalidates the previous result and
+disables Export. Cancel requests the worker to stop; stale completions are
+discarded. Source and settings remain separate from the displayed output.
+
+Changes shows source/output text-line numbers, optional N, XY, original Z,
+requested Z, written Z, and the correction/clamp reason. Source/output numbers
+are one-based; this build preserves the number of lines. Limit clamps remain
+exportable and are marked in the table and JSON report.
+
+Export produces UTF-8 without BOM and preserves original line endings. It
+refuses an existing output or report filename, including the input filename.
+Files are validated and fully staged before publication. On Windows, publication
+also refuses a destination created concurrently. The pair is not one atomic
+transaction: if the G-code is saved but report publication fails, the app
+reports that partial success and leaves the completed G-code intact.
+
+Ctrl+O opens, F5 calculates, and Ctrl+S exports. The left pane scrolls on smaller
+windows; the divider and result columns can be resized. Settings are not yet
+saved between runs.

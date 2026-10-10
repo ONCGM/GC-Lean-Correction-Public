@@ -1,12 +1,15 @@
 # Decisions and proposed defaults
 
-The interview ended after round 3, followed by the owner's clarification confirming C++ and preferring a multi-platform workflow. Confirmed entries below are user requirements. Proposed entries are documented defaults for moving forward without another questionnaire; they can be changed during implementation.
+The interview ended after round 3. The owner confirmed C++ and later clarified
+that transferable tools matter for future projects, without intending to port
+this app. Confirmed entries below reflect that clarification. Proposed defaults
+can change during implementation; USAGE.md states what is currently available.
 
 ## Confirmed
 
 | ID | Decision |
 | --- | --- |
-| C01 | Personal use first, with room for future users; installed desktop app. Prefer multi-platform development and shared source, with Windows first; Windows-only is acceptable. |
+| C01 | Personal use first, with room for future users; installed desktop app for Windows. Prefer tools and knowledge transferable to future projects; no commitment to port this app. |
 | C02 | Implement the app fully in C++, including the UI and correction engine. Keep it simple, useful, and approachable for coding by hand. |
 | C03 | Generic GRBL, interchangeable pens, various G-code-generating workflows, and millimeters. |
 | C04 | Pick files, edit heights/limits, define a correction grid, interpolate, optionally preview, and export. |
@@ -27,12 +30,13 @@ The interview ended after round 3, followed by the owner's clarification confirm
 | C19 | Include optional feed customization for travel/writing and XY/Z-related motion categories. |
 | C20 | Line & Form is highly configurable and has flexible export options, according to the owner. Treat it as a low compatibility concern and configure a supported export profile. |
 | C21 | Use wxWidgets for the desktop UI in place of the earlier Qt proposal; the owner installed wxWidgets 3.3.3 and approved its integration on 9 October 2026. |
+| C22 | Approved the first usable plane milestone: one file, editable plane/heights/limits, modal absolute-mm G0/G1 processing, line reporting, cancellation, and separate G-code/JSON export. Keep the drawing inside the calibrated rectangle until area policies are implemented. |
 
 ## Proposed defaults
 
 | ID | Default and reason |
 | --- | --- |
-| P01 | Development baseline: C++20, wxWidgets with UI/layouts written in C++, CMake presets, and CTest with a C++ test executable. C++ and wxWidgets are confirmed; future numerical tests will not depend on the GUI toolkit. |
+| P01 | Development baseline: C++20, wxWidgets with UI/layouts written in C++, CMake presets, and CTest with a C++ test executable. Implemented core/file tests do not depend on the GUI toolkit. |
 | P02 | Local/offline file processing; no controller connection in the first release. This keeps the scope aligned with the requested workflow. |
 | P03 | A fresh calibration starts with zero offsets and source heights preserved. Offer the current script settings as a named example preset rather than silently applying them to every job. |
 | P04 | Begin in Plane mode with continuous endpoint correction, matching the repaired script. Remember the user's later selection. Grid mode can enable subdivision with editable initial targets of 1 mm maximum length and 0.01 mm Z error. |
@@ -51,7 +55,7 @@ The interview ended after round 3, followed by the owner's clarification confirm
 | P17 | Implement an explicit command subset; reject ambiguous/unsupported motion interpretation. Limit clamping remains separate from parse/coordinate errors. |
 | P18 | Optional arc conversion requires a visible XY tolerance and opt-in. A proposed initial chord-error setting is 0.005 mm, subject to fixture validation and always editable. |
 | P19 | English UI initially, per-user settings/install, no automatic updater requirement. Use platform-neutral paths/settings APIs and a portable development build before installer work. |
-| P20 | Build native binaries from the same source on Windows, Linux, and macOS. Verify Windows first, add a Linux build/test job early when infrastructure is available, and validate macOS on an appropriate runner. Additional installers need not delay the Windows release. |
+| P20 | Windows-only development/delivery scope for now. Keep core types standard C++ and platform details isolated; another OS requires a separate decision and native verification. |
 
 These numeric suggestions are starting settings for implementation and testing, not measured limits or guaranteed clearances for the owner's machine.
 
@@ -70,4 +74,11 @@ These are implementation tasks, not another interview round:
 
 The original sample is UTF-16 LE with a BOM; reading it as UTF-8 caused coordinate recognition to fail. Semicolon comments with Windows line endings also needed correction. The original algorithm only rewrote existing Z words, so the repaired script added Z to pen-down XY moves from the uncorrected source depth.
 
-The repair passed six automated tests, including a full-file endpoint check. For the supplied file/profile, it modified 76 explicit pen-down commands, inserted Z on 842 drawing moves, preserved 314 other lines, and produced drawing Z from -13.6116 to -11.7125. Capture these as a versioned fixture when implementation starts; do not treat them as expected counts for other drawings.
+The script repair passed six automated tests, including a full-file endpoint
+check. For the supplied file/profile, it modified 76 explicit pen-down commands,
+inserted Z on 842 drawing moves, preserved 314 other lines, and produced drawing
+Z from -13.6116 to -11.7125. The bytes and hashes are now versioned under
+tests/fixtures and checked by the compiled C++ suite. These counts apply only to
+that drawing/profile. Four-decimal rounding can differ from JavaScript by one
+quantum at a tie; each unclamped C++ value is independently checked against its
+requested height within half a quantum.

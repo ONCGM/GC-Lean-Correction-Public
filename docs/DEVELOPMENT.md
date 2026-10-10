@@ -1,20 +1,30 @@
-# Development walkthrough: the first wxWidgets window
+# Development walkthrough: plane compensation
 
-This is a C++20 project described by CMake. The current slice has two
-executables: a console setup check and a small desktop window. Neither reads
-G-code, changes user files, nor communicates with a plotter. Correction logic
-will be a separate, approved development slice.
+This is a C++20 project described by CMake. The desktop app now opens G-code,
+calculates plane correction on a background thread, and exports new files.
+The console setup check and correction tests are separate executables.
+No executable connects to a plotter. See [USAGE.md](USAGE.md) for the supported
+file profile and the reference workflow.
 
 ## Files to read in order
 
 1. `src/setup/main.cpp`: a program with an ordinary `main()`.
-2. `src/desktop/main.cpp`: the wxWidgets application, window, and layout.
-3. `CMakeLists.txt`: the recipe describing how to build both executables.
-4. `CMakePresets.json`: shared console build configurations.
-5. `CMakeUserPresets.json.example`: a reproducible example of the local
+2. `src/core/correction.h`: the Source, Settings, Result, and Change value types.
+3. `src/core/correction.cpp`: the plane formula and transformation pipeline.
+4. `src/core/text.cpp` and `parser.cpp`: text decoding and modal G-code replay.
+5. `tests/core_tests.cpp`: small examples of the supported behavior, followed
+   by the full reference fixture and file-export checks.
+6. `src/desktop/main.cpp` and `main_frame.cpp`: startup, controls, event handlers,
+   and the calculation worker.
+7. `src/io/files.cpp` and `src/core/report.cpp`: new-file export and JSON reporting.
+8. `CMakeLists.txt`: the recipe connecting libraries and executables.
+9. `CMakePresets.json`: shared configurations for the setup/core/tests.
+10. `CMakeUserPresets.json.example`: a reproducible example of the local
    wxWidgets settings; the active copy is `CMakeUserPresets.json`.
 
-The source files belong to separate programs. They are not linked together.
+`gc_lean_core` is a library shared by the desktop and tests through
+`gc_lean_files`, the file-handling library. Only the desktop links wxWidgets.
+`gc_lean_setup` remains independent.
 
 ### Reading std::cout
 
@@ -32,10 +42,10 @@ during startup. `wxIMPLEMENT_APP(LeanCorrectionApp)` supplies the platform
 entry point and starts the event loop, which handles mouse, keyboard, paint,
 and close events. Returning `true` from `OnInit()` means startup succeeded.
 
-`wxFrame` is the top-level window. It contains a `wxPanel`, which contains
-a `wxStaticText` label. A `wxBoxSizer` arranges the label with flexible space
-above and below it. `FromDIP` expresses the starting client size in units
-that account for display scaling.
+`MainFrame` derives from `wxFrame`, the top-level window. Sizers arrange a
+toolbar, scrollable settings, and result tabs. `FromDIP` expresses sizes in
+units that account for display scaling. `Bind` connects events to functions:
+for example, clicking Calculate calls `MainFrame::calculate()`.
 
 ## Build, link, and run
 
@@ -63,14 +73,15 @@ On this machine, configuration and builds have already been completed:
 3. Choose **Debug | x64**.
 4. Use `gc_lean_desktop` as the startup project. CMake sets this default;
    if needed, right-click that project and choose **Set as Startup Project**.
-5. Set a breakpoint on the `new wxFrame` line in `OnInit()`.
+5. Set a breakpoint on the `new MainFrame` line in `OnInit()`, or inside
+   `lean::calculate()` to follow an actual correction.
 6. Press **F5**, then **F10** to step through initialization.
 
 IDE breakpoint stepping is a walkthrough for the owner; it has not yet been
 verified through the IDE. The executable itself has been built and launched.
 
 You can also open the repository as a CMake folder. The shared `windows-debug`
-preset builds the console target using Ninja. The generated solution above is
+preset builds the setup/core/tests using Ninja. The generated solution above is
 the route used for this GUI slice, avoiding an earlier Ninja stall in the
 assistant's execution environment.
 
@@ -135,17 +146,32 @@ normal terminal. The shared Ninja presets remain available.
 
 ## Memory ownership and checking
 
-The pointers declared with `auto*` are local variables, but the objects
-created with `new` outlive `OnInit()`. wxWidgets manages their destruction:
+wxWidgets controls created with `new` are owned by their parent windows:
 
 - Closing the frame normally destroys it and its child controls.
-- The frame owns the panel, and the panel owns the label.
+- The frame owns its panels, and panels/static boxes own their controls.
 - `panel->SetSizer(layout)` transfers ownership of the sizer to the panel.
 
 Do not manually delete these objects or wrap them in a second independent
-owner such as `std::unique_ptr`. In future calculation code, prefer automatic
-objects, standard containers, and unique ownership where allocation is needed.
-The core will not depend on wxWidgets' window ownership rules.
+owner such as `std::unique_ptr`. The core uses value types, standard containers,
+and automatic lifetimes. It does not depend on wxWidgets ownership rules.
+
+The parser's `string_view` values refer to the immutable Source text, which
+outlives parsing and transformation. GUI controls are never accessed from the
+calculation thread. A `std::jthread` owns the worker; closing the frame requests
+cancellation and joins it before the frame can be destroyed. A queued wx event
+transfers completion to the main thread. Shared pointers keep that completion,
+the original input, and the virtual result table alive for exactly as long as
+their consumers need them. A revision number rejects stale results after edits.
+
+Input and parser limits bound accepted work. The result table uses virtual
+rows, and text previews are capped independently of export. Opening and
+exporting files currently run on the UI thread, so large/slow-disk operations
+can still pause the UI. The calculation itself is cancellable.
+
+Export uses a scoped staging-directory owner. It removes only its known
+temporary files and the empty staging directory; it never recursively deletes
+user paths. Completed destinations are never overwritten.
 
 The separate ASan build uses NMake in the developer terminal:
 
@@ -157,15 +183,16 @@ ctest --preset windows-wx-asan
 
 It uses `RelWithDebInfo`, `/fsanitize=address`, and non-incremental linking
 to avoid conflicting Debug flags. Its executable is
-`out/build/windows-wx-asan/gc_lean_desktop.exe`; run it from the developer
-terminal so the compiler's ASan runtime is available.
+`out/build/windows-wx-asan/gc_lean_desktop.exe`. CMake copies the compiler's
+ASan runtime DLL beside all instrumented executables, so launching them does
+not depend on the compiler directory being in PATH. Keep that DLL beside them.
 
 ASan instruments our code. It does not instrument the prebuilt wxWidgets DLLs.
-The test run above executes the console startup check, not an automated GUI
-test. GUI interaction under ASan has not yet been verified. A passing startup
-check is not proof of memory safety or coverage of future correction features.
+CTest executes the setup check and the actual correction/file-handling suite.
+GUI interaction under ASan has not yet been verified; passing these tests is
+evidence for the exercised code paths, not a proof of memory safety.
 
-## Verified local state, 9 October 2026
+## Verified local state, 10 October 2026
 
 | Component | Observed version |
 | --- | --- |
@@ -178,14 +205,35 @@ check is not proof of memory safety or coverage of future correction features.
 
 | Configuration | Build tool | Result |
 | --- | --- | --- |
-| Debug | MSBuild | Both executables built; 1/1 console test passed; desktop launched; owner screenshot confirmed layout and owner confirmed normal closure |
-| Release | MSBuild | Both executables built; 1/1 console test passed |
-| RelWithDebInfo + ASan | NMake | Both executables built; 1/1 console test passed |
+| Debug | MSBuild | Desktop/setup/tests built; 2/2 CTest checks passed, including 17 correction groups; owner screenshot shows the expected reference result |
+| Release | MSBuild | Desktop/setup/tests built; 2/2 CTest checks passed, including 17 correction groups |
+| RelWithDebInfo + ASan | NMake | Desktop/setup/tests built; 2/2 CTest checks passed, including 17 correction groups, with no sanitizer errors reported |
 
 No compiler warnings were reported by these builds. The assistant's desktop
-capture tool timed out, so the GUI visual/closure checks use the owner's
-evidence. Other operating systems, Release/ASan GUI interaction, and IDE
-breakpoint stepping remain unverified.
+capture tool timed out, so visual checks use the owner's evidence. The owner
+observed a temporary "Not Responding" state after calculation and confirmed
+that it recovered; its cause is unconfirmed. Other operating systems,
+Release/ASan GUI interaction, and IDE breakpoint stepping remain unverified.
+
+An initial ASan CTest run stalled, and the next attempt showed Windows error
+0xc0000135. The owner's dialog identified the missing
+`clang_rt.asan_dynamic-x86_64.dll`; this was test-executable startup failure,
+not an ASan memory-error report. Copying the runtime beside the executables
+fixed CTest startup; the full run then passed in 0.57 seconds. A separate run
+with PATH restricted to Windows directories also passed (0.46 seconds),
+confirming that the compiler directory is no longer needed at test startup. See Microsoft's
+[ASan runtime documentation](https://learn.microsoft.com/en-us/cpp/sanitizers/asan-runtime?view=msvc-170).
+The generated JSON reports also parse independently with PowerShell
+`ConvertFrom-Json`, including Unicode and escaped source-name characters.
+
+The correction suite covers UTF decoding, plane math, simple/continuous modes,
+modal coordinates/comments, source-height preservation, overrides, clamping
+at output precision, unsupported/unknown-state rejection, bounds, repeatability,
+cancellation, locale-independent output, reference XY/Z, Unicode file paths,
+existing-file collisions, and rejection of tampered output. Fixture hashes and
+the original script settings are in `tests/fixtures/README.md`. The test emits
+`fixture.report.json` and `fixture.corrected.gcode` under each build's ignored
+`test-artifacts/` directory for independent inspection.
 
 Before this slice, the console-only starter at commit `cf0acfc` also passed
 Debug, Release, and ASan builds/tests using NMake under
@@ -203,5 +251,7 @@ This is a development build, not an installer. Release packaging must include
 appropriate wxWidgets/compiler runtimes and license notices, then be checked
 on a machine without development tools.
 
-Propose the plane-offset function and numerical tests for approval before
-implementing them. See ROADMAP.md for the later product stages.
+The approved plane milestone is implemented. See ROADMAP.md for future stages;
+the grid and other new features still follow the owner's prepare/review/approve
+workflow. Windows is the only delivery target; portability of the tools and
+separation of the core help future projects without promising an app port.

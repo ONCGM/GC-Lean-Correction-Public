@@ -1,6 +1,6 @@
 # Technical plan
 
-The owner has confirmed C++ for the complete app and prefers a multi-platform workflow. Windows is the first delivery target, and a Windows-only release is acceptable. This document proposes toolkit/build choices within that requirement.
+The owner confirmed C++ for the complete app and later clarified that transferable tools matter for future projects, not a port of this app. Development and delivery target Windows. The broader features below remain planned unless listed as implemented in USAGE.md.
 
 ## C++ desktop stack
 
@@ -19,23 +19,32 @@ CMake's [FindwxWidgets module](https://cmake.org/cmake/help/latest/module/Findwx
 
 The compiler, Windows SDK, and wxWidgets development package are now installed. See [the development walkthrough](DEVELOPMENT.md) for exact versions, commands, and verification results.
 
-## Multi-platform workflow
+## Transferable tools and platform scope
 
-Build native binaries from one codebase on each target OS using the appropriate [wxWidgets port](https://wxwidgets.org/about/). This supports the desired workflow without requiring a single Windows machine to cross-compile every package. Only Windows has been verified so far.
+C++20, CMake, and [wxWidgets](https://wxwidgets.org/about/) support other platforms,
+but this project does not promise Linux/macOS builds, CI jobs, or packages.
+Keep core types and math independent of the UI and OS, and isolate native I/O.
+Any future port would require a native compiler/toolkit build and validation.
 
-- Windows: first development and delivery target; verify the MSVC/wxWidgets combination.
-- Linux: add a matching GCC or Clang build and test run early when a runner is available.
-- macOS: use an appropriate Apple Clang/wxWidgets build environment when available; validate before claiming support.
+- Windows: current development and delivery target; verify the MSVC/wxWidgets combination.
 - Keep OS-specific packaging and integrations in small adapters. Use standard filesystem/wxWidgets path APIs and platform settings locations, with no hard-coded Desktop paths in application behavior.
 - Track shared CMakePresets.json configuration. Keep local wxWidgets/compiler paths in untracked CMakeUserPresets.json; this split follows the [CMake preset guidance](https://cmake.org/cmake/help/latest/manual/cmake-presets.7.html).
 - Use the same configure, build, and test preset workflow from the command line or a CMake-capable IDE. IDE selection does not change the project format.
-- Add CI build/test jobs when the repository and runners are available. Compare geometry and diagnostics using the same fixtures across platforms, allowing only declared numeric/output tolerances.
+- Keep this repository local; no remote or CI service is needed for this milestone.
 
-Windows delivery need not wait for Linux/macOS installers. Keep source/build portability in the initial design, and document which platforms have actually been built and tested.
+Only Windows has been built and tested. Tool portability does not establish application support on another OS.
 
 ## Small, readable architecture
 
-When feature implementation begins, use gc_lean_core, gc_lean_desktop, and gc_lean_tests, organized under src/core, src/desktop, and tests. The setup starter currently has gc_lean_setup and gc_lean_desktop only. The future core and numerical tests use standard C++ types without wxWidgets or OS-specific API dependencies. Only the desktop target links wxWidgets. Keep file dialogs, settings storage, and UI concerns out of the numerical engine. Avoid a plugin framework or a large dependency-injection setup at the start.
+The implemented targets are gc_lean_core, gc_lean_files, gc_lean_desktop,
+gc_lean_tests, and the independent gc_lean_setup. The core uses standard C++
+without wxWidgets or OS APIs. src/io contains a small file-publication adapter;
+only the desktop links wxWidgets. The plane milestone needs no additional
+numerical or JSON dependency. Report serialization escapes strings and uses
+locale-independent numbers; importing saved JSON remains future work.
+
+The component table below describes the broader architecture. Grid, surface
+subdivision, clearance, feed planning, and persistence are not implemented yet.
 
 | Component | Responsibility |
 | --- | --- |
@@ -99,7 +108,7 @@ Inside the calibration area, use normalized X/Y positions and the existing indep
     offset = xOffsetMin + (xOffsetMax - xOffsetMin) * u
            + yOffsetMin + (yOffsetMax - yOffsetMin) * v
 
-The area policy determines treatment outside the range: zero correction, edge clamping of u/v, or extrapolation. Reject zero-width/height areas. Apply height overrides before adding this offset.
+The current build rejects drawing outside the rectangle and rejects zero-width/height areas. Apply height overrides before adding this offset. Future area policies will select zero correction, edge clamping of u/v, or extrapolation outside the range.
 
 ### Grid geometry
 
@@ -160,4 +169,8 @@ Use versioned JSON for presets and saved jobs. Store grid values/history, scope/
 
 Process in a background task with cancellation. Tag results with the input/settings revision and discard stale completions. Write export to a temporary file and complete the rename only after output validation. Reports use final one-based output text-line numbers, with one-to-many mappings for generated segments. Retain original comments on the appropriate source anchor once, not on every split segment.
 
-Use platform-appropriate per-user application settings storage and an eventual per-user Windows installer. A portable development build can precede installation packaging. Package Linux/macOS builds after native validation, keeping platform deployment details outside the core. Benchmark realistic file/grid sizes before setting visible limits; never silently reduce precision or truncate a file to meet a performance target.
+Use platform-appropriate per-user settings storage and an eventual per-user
+Windows installer. The current development build precedes installation work.
+Keep platform deployment details outside the core. The plane build enforces
+explicit input/parser limits documented in USAGE.md; preview truncation never
+truncates export. Measure larger workloads before increasing these limits.

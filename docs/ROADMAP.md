@@ -6,16 +6,25 @@ The feature stages below are part of the planned first release. A working early 
 
 ## Preparation: set up the C++ toolchain and capture references
 
-- Set up C++20, wxWidgets, and CMake. The 9 October starter builds on Windows; see DEVELOPMENT.md for versions and checks. Other platforms remain unverified.
-- Add gc_lean_core and gc_lean_tests alongside gc_lean_desktop when correction work begins. Keep the core independent of wxWidgets and OS APIs; write the desktop UI in C++.
-- Add shared configure/build/test presets with local toolchain paths kept outside versioned files. Start on Windows and prepare the same workflow for Linux and macOS native builds.
+- Set up C++20, wxWidgets, and CMake. The Windows setup is complete; see DEVELOPMENT.md for versions and checks.
+- gc_lean_core, gc_lean_files, and gc_lean_tests now accompany gc_lean_desktop. The core is independent of wxWidgets and OS APIs; the desktop UI is written in C++.
+- Shared configure/build/test presets keep local toolchain paths outside versioned files. Windows is the delivery target; other app ports are not committed work.
 - Copy the known-good script, original sample bytes, and corrected reference output into a clearly labeled regression-fixture directory. Retain the UTF-16 BOM.
 - Record the original command/settings and source hash. Keep the script as a historical behavior reference; port its regression cases into compiled C++ tests so Node is not required to run the app or tests.
 - Add a small fixture with separate Z, comments, omitted coordinates, and pen-up travel before tackling a large drawing.
 
-Done when the C++ desktop shell launches, the C++ core tests run through the shared CMake/CTest workflow, and the original input bytes/settings are reproducible. Add a Linux build/test job early when repository infrastructure is available; validate macOS when an appropriate environment is available. This stage includes no machine communication.
+Preparation is complete: the desktop launches, compiled core tests run through
+CMake/CTest, and original fixture bytes/settings/hashes are versioned. There is
+no machine communication. Portable tools are useful for future projects without
+requiring Linux/macOS jobs for this app.
 
 ## Stage 1: a useful replacement for the command
+
+Implemented in the 10 October plane milestone. See USAGE.md for its exact
+contract and DEVELOPMENT.md for verification. It supports one original file,
+editable plane/heights/limits, a virtual per-line report, cancellation, stale
+result invalidation, and new-file G-code/JSON export. Drawing outside the
+calibration rectangle is rejected until Stage 3. Saved settings are still future work.
 
 Build file open/save, decoded input inspection, editable base heights/limits, and the original X/Y plane controls. Implement a modal G0/G1 parser, source-to-output line mapping, source Z tracking, and both pen-down-only and continuous endpoint correction. Begin with the known absolute-mm source family.
 
@@ -91,7 +100,10 @@ If an algorithm fails these checks, resolve the implementation or narrow the ava
 
 ## Stage 5: feeds, multiple files, and installation
 
-Add disabled-by-default feed overrides for drawing, travel, lowering, lifting, and the optional Z component-speed limit. Support independently processed input files, output naming, saved job/preset workflows, cancellable calculation, report export, and Windows installation packaging. Use the shared code/build workflow for Linux/macOS packages as those platforms are validated; Windows delivery can proceed first.
+Add disabled-by-default feed overrides for drawing, travel, lowering, lifting,
+and the optional Z component-speed limit. Extend the existing cancellable
+calculation/report export to multiple independently processed files, saved
+jobs/presets, and Windows installation packaging.
 
 A simple drawing overlay and before/after code view are useful optional additions after the grid workflow works. A full 3D viewer is not required.
 
@@ -136,10 +148,13 @@ Automated file validation does not establish physical calibration. A user-run te
 - Dedicated mappings for servo/spindle pen-control dialects.
 - Broader coordinate transforms, inch workflows, and inverse-time feeds.
 - Advanced 3D preview, drawing editing, and projected-XY-speed preservation.
-- Additional platform installers after native validation; the portable C++ UI and build workflow are part of the initial architecture.
+- Other OS ports/installers only if later requested; the current tool choices remain useful across projects.
 - Public distribution features, accounts, cloud sync, and automatic updates if they become useful.
 
 ## Next implementation slice
 
-The wxWidgets starter window is implemented. Propose the next small slice for approval: a standard C++ plane-offset function and numerical tests. Then connect a tested core pipeline to Open/Save and the existing plane parameters in the desktop UI. Keep each slice small enough to understand in one sitting; add the grid editor against a working export engine.
+The plane pipeline and its GUI are implemented. Prepare the next slice for the
+owner's review before adding features. A saved plane-calibration preset is a
+small practical follow-up; Stage 2 adds the grid against this working export
+engine. Do not treat this milestone as completing all planned product features.
 

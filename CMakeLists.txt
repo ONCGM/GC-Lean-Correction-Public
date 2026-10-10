@@ -1,12 +1,12 @@
 cmake_minimum_required(VERSION 3.27)
-project(GCLeanCorrection VERSION 0.1.0 LANGUAGES CXX)
+project(GCLeanCorrection VERSION 0.2.0 LANGUAGES CXX)
 
 # Require standard C++20, without compiler-specific language extensions.
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-option(GC_LEAN_BUILD_DESKTOP "Build the wxWidgets starter window" OFF)
+option(GC_LEAN_BUILD_DESKTOP "Build the wxWidgets correction application" OFF)
 option(GC_LEAN_ENABLE_ASAN "Check memory accesses with MSVC AddressSanitizer" OFF)
 set(GC_LEAN_RUNTIME_DLLS "" CACHE STRING
     "Optional runtime DLLs to copy beside the desktop executable; set in local presets")
@@ -29,21 +29,37 @@ endif()
 # Our first executable checks the compiler/linker/runtime without a GUI toolkit.
 add_executable(gc_lean_setup src/setup/main.cpp)
 
+add_library(gc_lean_core
+    src/core/text.cpp
+    src/core/parser.cpp
+    src/core/correction.cpp
+    src/core/report.cpp
+)
+target_include_directories(gc_lean_core PUBLIC src)
+add_library(gc_lean_files src/io/files.cpp)
+target_link_libraries(gc_lean_files PUBLIC gc_lean_core)
+
 include(CTest)
 if(BUILD_TESTING)
-    # A startup smoke check, not a test of G-code correction (not implemented).
+    # Retain the small toolchain check alongside the behavior tests.
     add_test(NAME setup_starts COMMAND gc_lean_setup)
     set_tests_properties(setup_starts PROPERTIES
         PASS_REGULAR_EXPRESSION "C[+][+]20 starter is running"
         TIMEOUT 10
     )
+    add_executable(gc_lean_tests tests/core_tests.cpp)
+    target_link_libraries(gc_lean_tests PRIVATE gc_lean_files)
+    add_test(NAME correction_contract COMMAND gc_lean_tests
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"
+        "${CMAKE_CURRENT_BINARY_DIR}/test-artifacts")
+    set_tests_properties(correction_contract PROPERTIES TIMEOUT 60)
 endif()
 
 if(GC_LEAN_BUILD_DESKTOP)
     # MODULE uses CMake's FindwxWidgets, including for the prebuilt MSVC package.
     find_package(wxWidgets 3.3.3 MODULE REQUIRED COMPONENTS core base)
-    add_executable(gc_lean_desktop WIN32 src/desktop/main.cpp)
-    target_link_libraries(gc_lean_desktop PRIVATE wxWidgets::wxWidgets)
+    add_executable(gc_lean_desktop WIN32 src/desktop/main.cpp src/desktop/main_frame.cpp)
+    target_link_libraries(gc_lean_desktop PRIVATE wxWidgets::wxWidgets gc_lean_files)
     set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT gc_lean_desktop)
 
     # Import libraries are used at link time; DLLs are needed when Windows runs
@@ -56,4 +72,29 @@ if(GC_LEAN_BUILD_DESKTOP)
             VERBATIM
         )
     endif()
+endif()
+
+if(GC_LEAN_ENABLE_ASAN)
+    # Keep the compiler's sanitizer runtime beside each executable so tests
+    # and developer GUI runs do not depend on the launching terminal's PATH.
+    if(CMAKE_CXX_COMPILER_ARCHITECTURE_ID STREQUAL "x64")
+        set(_asan_arch x86_64)
+    elseif(CMAKE_CXX_COMPILER_ARCHITECTURE_ID STREQUAL "X86")
+        set(_asan_arch i386)
+    else()
+        message(FATAL_ERROR "ASan runtime copying supports MSVC x64/x86 builds.")
+    endif()
+    get_filename_component(_compiler_path "${CMAKE_CXX_COMPILER}" PROGRAM)
+    get_filename_component(_compiler_dir "${_compiler_path}" DIRECTORY)
+    find_file(GC_LEAN_ASAN_RUNTIME
+        NAMES "clang_rt.asan_dynamic-${_asan_arch}.dll"
+        PATHS "${_compiler_dir}" NO_DEFAULT_PATH REQUIRED)
+    foreach(_target gc_lean_setup gc_lean_tests gc_lean_desktop)
+        if(TARGET ${_target})
+            add_custom_command(TARGET ${_target} POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    "${GC_LEAN_ASAN_RUNTIME}" $<TARGET_FILE_DIR:${_target}>
+                VERBATIM)
+        endif()
+    endforeach()
 endif()

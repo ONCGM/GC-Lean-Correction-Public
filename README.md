@@ -1,25 +1,31 @@
 # GC Lean Correction
 
-Planning package · 8 October 2026; development starter · 9 October 2026
+Plane-compensation development build · 10 October 2026
 
 Project root: C:\Users\Pereira\Desktop\GC-Lean-Correction
 
-GC Lean Correction is a C++ desktop app for correcting pen-plotter G-code over a tilted or uneven surface. Windows is the first delivery target, with a shared multi-platform codebase and build workflow preferred. A Windows-only first release is acceptable. Pick files, set drawing heights and limits, describe the surface with a plane or editable grid, calculate the correction, and export. The grid is the main workspace; a drawing preview is a useful addition.
+GC Lean Correction is a C++ desktop app for correcting pen-plotter G-code over a tilted surface. The current build opens one file, applies an editable X/Y plane correction, shows every affected line, and exports new G-code and a JSON report. Grid editing and uneven-surface models remain planned features.
+
+Development and delivery are focused on Windows. The owner prefers tools and skills that transfer to other projects; there is no commitment to port this app. C++20, wxWidgets, and CMake keep the calculation code separate from platform details.
 
 The first user is the project owner, using a generic GRBL controller and different pens. The project should also be approachable to someone returning to writing code by hand. Favor understandable modules, visible settings, and a useful end-to-end build early.
 
 ## Read the plan
 
 - [Product specification](docs/PRODUCT-SPEC.md): workflow, grid behavior, correction controls, and export reporting.
-- [Technical plan](docs/TECHNICAL-PLAN.md): C++ desktop stack, multi-platform workflow, architecture, G-code handling, interpolation, and precision.
+- [Technical plan](docs/TECHNICAL-PLAN.md): desktop stack, architecture, G-code handling, interpolation, and precision.
 - [Build roadmap](docs/ROADMAP.md): small implementation stages with acceptance checks.
 - [Decisions and defaults](docs/DECISIONS.md): confirmed choices, proposed defaults, and details settled through implementation experiments.
 
-The three interview rounds are complete. The documents distinguish requirements from planning assumptions. No further interview is required to finish this plan. Development setup has started; correction features have not been implemented.
+The planning documents describe the broader product. [The usage guide](docs/USAGE.md) describes what this build actually supports and how to use it.
 
-## Open the development starter
+## Run the app
 
-The wxWidgets starter is ready on this machine. In Visual Studio, use
+For ordinary use on this development machine, run
+`out/build/windows-wx/Release/gc_lean_desktop.exe`. Keep its two wxWidgets DLLs
+beside it. This is a development build, not an installer.
+
+To debug in Visual Studio, use
 **File > Open > Project/Solution** and open
 `out/build/windows-wx/GCLeanCorrection.slnx`. Choose **Debug | x64**, with
 `gc_lean_desktop` as the startup project, then press **F5**.
@@ -28,10 +34,9 @@ not the generated project files.
 
 Read [the development walkthrough](docs/DEVELOPMENT.md) for file explanations,
 build/debug steps, memory checking, and the recorded toolchain state.
-Both executables build in Debug, Release, and AddressSanitizer configurations.
-The console startup check passes in all three. The Debug window was launched;
-the owner supplied a screenshot and confirmed normal closure. GUI behavior
-under Release/ASan and IDE breakpoint stepping remain unverified.
+The test executable checks decoding, modal parsing, plane math, clamping,
+repeatability, cancellation, output preservation, and export protection.
+See the development guide for the recorded build and manual-check results.
 Local wxWidgets paths live in ignored `CMakeUserPresets.json`; the checked-in
 `CMakeUserPresets.json.example` documents how to recreate it.
 
@@ -39,7 +44,9 @@ Local wxWidgets paths live in ignored `CMakeUserPresets.json`; the checked-in
 
 C++ is the confirmed implementation language for both the correction engine and desktop UI. The selected stack is C++20, wxWidgets, and CMake, with layouts and behavior written directly in C++. The owner selected wxWidgets in place of the earlier Qt proposal. The installed development baseline is wxWidgets 3.3.3 with the MSVC x64 DLL package.
 
-Keep the calculation engine independent of the UI and platform APIs. Build the same source with native toolchains on each target OS. wxWidgets provides Windows, Linux, and macOS ports ([wxWidgets overview](https://wxwidgets.org/about/)); validate each actual compiler/OS combination before claiming support. Windows is the only platform tested so far.
+The calculation engine uses standard C++ without wxWidgets or OS APIs.
+wxWidgets provides Windows, Linux, and macOS ports ([wxWidgets overview](https://wxwidgets.org/about/)),
+but only Windows is tested for this project. Native file publication lives in a small I/O adapter.
 
 Line & Form is considered a low compatibility concern: the owner reports flexible, configurable export options that can be aligned with the supported G-code profile. Keep one representative exported fixture alongside the other sources.
 
@@ -47,7 +54,7 @@ Line & Form is considered a low compatibility concern: the owner reports flexibl
 
 | Stage | Usable result |
 | --- | --- |
-| 1 | Open a real file, apply the original X/Y plane correction, export, and inspect affected lines. |
+| 1 — implemented | Open a real file, apply the original X/Y plane correction, export, and inspect affected lines. |
 | 2 | Edit a correction grid, move permitted points, average neighbors, resize, and save settings. |
 | 3 | Follow uneven surfaces along drawing moves, handle area crossings, and protect pen-up clearance. |
 | 4 | Select local/global influence and exact/smoothed surface behavior. |
@@ -64,5 +71,9 @@ The current Desktop script and G-code establish a regression case:
 - With the supplied settings, continuous endpoint correction modifies 76 pen-down commands and adds Z to 842 drawing moves.
 - The corrected drawing Z values range from -13.6116 to -11.7125 mm for that specific file and profile.
 
-Those observations were verified during the script repair. They are a baseline for that input, not a claim of compatibility with every exporter. The app needs a proper modal parser beyond the script's deliberately narrow absolute G0/G1 support.
+The original bytes, script, and corrected reference are now versioned in
+`tests/fixtures/`, with hashes and settings recorded there. Compiled C++ tests
+verify the counts, extrema, XY preservation, and Z precision; Node is not needed.
+The app supports the explicit absolute-mm G0/G1 subset documented in the usage
+guide. These fixture results do not establish compatibility with every exporter.
 

@@ -2,9 +2,19 @@
 
 Status: requirements from the completed interview, with remaining defaults identified in [DECISIONS.md](DECISIONS.md).
 
+The plane milestone is implemented; [USAGE.md](USAGE.md) defines its narrower
+current behavior. Grid/surface editing, persistence, clearance, feeds, and
+installation below remain planned features.
+
 ## Purpose and scope
 
-An installed desktop app, implemented entirely in C++, for the owner's generic GRBL pen plotter. Prefer a multi-platform development workflow and shared UI/core code, with Windows as the first delivery target. A Windows-only release is acceptable if other platforms would delay a useful result. The app compensates for table unevenness or a writing surface at an offset/tilt. All calibration is expressed in millimeters. Measurements can be typed from observations, notes, or caliper readings; values must be quick to edit for each pen and workpiece.
+An installed desktop app, implemented entirely in C++, for the owner's generic
+GRBL pen plotter. Windows is the development and delivery target. The owner
+prefers transferable tools for future projects, without planning to port this
+app. The app compensates for table unevenness or a writing surface at an
+offset/tilt. All calibration is in millimeters. Measurements can be typed from
+observations, notes, or caliper readings; values must be quick to edit for each
+pen and workpiece.
 
 Source workflows include Inkscape, AxiDraw-related workflows, [Line & Form](https://appliedcraft.com/lineandform/), GRBL-Plotter, and similar tools. The owner confirms that Line & Form has extensive configurable export options, making it a low compatibility concern. Use those options to produce a supported G-code profile and retain a representative fixture; a dedicated Line & Form adapter is not planned. Compatibility remains defined by the actual exported commands.
 
@@ -124,4 +134,10 @@ The report should also identify assumptions about units/initial state, area exte
 
 ## Completion criteria
 
-The first release is complete when the owner can launch the installed C++ app on Windows, load representative files, edit and retain calibration, use each agreed correction mode, export without a script command, and inspect the exact lines affected by limits. Maintain a portable codebase/build workflow from the start; Linux/macOS release packages are additional delivery targets when validated. Optional code/drawing preview should improve this workflow without being required to use the grid.
+The first release is complete when the owner can launch the installed C++ app
+on Windows, load representative files, edit and retain calibration, use each
+agreed correction mode, export without a script command, and inspect the exact
+lines affected by limits. Keep calculation logic independent of UI/platform
+details; Linux/macOS packages are not delivery requirements. Optional
+code/drawing preview should improve the workflow without being required to use
+the grid.

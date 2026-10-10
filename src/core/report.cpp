@@ -1,0 +1,94 @@
+#include "correction.h"
+
+#include <iomanip>
+#include <locale>
+#include <sstream>
+#include <stdexcept>
+
+namespace lean {
+namespace {
+std::string quote(std::string_view value)
+{
+    std::string out = "\"";
+    constexpr char hex[] = "0123456789abcdef";
+    for (unsigned char c : value) {
+        if (c == '"' || c == '\\') { out += '\\'; out += static_cast<char>(c); }
+        else if (c < 0x20) {
+            out += "\\u00"; out += hex[c >> 4]; out += hex[c & 15];
+        } else out += static_cast<char>(c);
+    }
+    return out + '"';
+}
+
+void optional(std::ostream& out, std::optional<double> value)
+{
+    if (value) out << *value;
+    else out << "null";
+}
+
+void axis(std::ostream& out, const Axis& value)
+{
+    out << "{\"minimum\":" << value.minimum << ",\"maximum\":" << value.maximum
+        << ",\"offset_min\":" << value.offset_min << ",\"offset_max\":" << value.offset_max << '}';
+}
+} // namespace
+
+std::string make_report(const Source& source, const Settings& s, const Result& r)
+{
+    if (!r.success) throw std::runtime_error("Only a successful calculation can be exported.");
+    std::ostringstream out;
+    out.imbue(std::locale::classic());
+    out << std::setprecision(17) << std::boolalpha;
+    out << "{\n  \"schema_version\":1,\n  \"source\":" << quote(source.name)
+        << ",\n  \"source_encoding\":" << quote(source.encoding)
+        << ",\n  \"source_bytes\":" << source.byte_count
+        << ",\n  \"source_lines\":" << r.line_count
+        << ",\n  \"output_encoding\":\"UTF-8 without BOM\",\n  \"settings\":{\n    \"x\":";
+    axis(out, s.x);
+    out << ",\n    \"y\":"; axis(out, s.y);
+    out << ",\n    \"source_up\":" << s.source_up
+        << ",\"drawing_z_max\":" << s.drawing_z_max
+        << ",\n    \"override_up\":"; optional(out, s.override_up);
+    out << ",\"override_down\":"; optional(out, s.override_down);
+    out << ",\n    \"minimum_z\":"; optional(out, s.minimum_z);
+    out << ",\"maximum_z\":"; optional(out, s.maximum_z);
+    out << ",\n    \"frequency\":" << quote(s.frequency == Frequency::continuous ? "continuous_endpoints" : "pen_down_commands")
+        << ",\n    \"assume_mm_absolute\":" << s.assume_mm_absolute << "\n  },"
+        << "\n  \"counts\":{\"replaced\":" << r.replaced << ",\"inserted\":" << r.inserted
+        << ",\"clamped\":" << r.clamped << "},\n  \"drawing_z_min\":";
+    optional(out, r.drawing_min);
+    out << ",\"drawing_z_max\":"; optional(out, r.drawing_max);
+    out << ",\n  \"source_xy_bounds\":{\"x_min\":"; optional(out, r.x_min);
+    out << ",\"x_max\":"; optional(out, r.x_max);
+    out << ",\"y_min\":"; optional(out, r.y_min);
+    out << ",\"y_max\":"; optional(out, r.y_max);
+    out << '}';
+    out << ",\n  \"source_z_levels\":[";
+    for (std::size_t i = 0; i < r.source_z_levels.size(); ++i) {
+        if (i) out << ',';
+        out << r.source_z_levels[i];
+    }
+    out << "],\n  \"messages\":[";
+    for (std::size_t i = 0; i < r.diagnostics.size(); ++i) {
+        const auto& d = r.diagnostics[i];
+        if (i) out << ',';
+        out << "\n    {\"source_line\":" << d.line << ",\"error\":" << d.error
+            << ",\"message\":" << quote(d.message) << '}';
+    }
+    out << "\n  ],\n  \"changes\":[";
+    for (std::size_t i = 0; i < r.changes.size(); ++i) {
+        const auto& c = r.changes[i];
+        if (i) out << ',';
+        out << "\n    {\"source_line\":" << c.source_line << ",\"output_line\":" << c.output_line
+            << ",\"source_n\":";
+        if (c.source_n) out << *c.source_n; else out << "null";
+        out << ",\"x\":"; optional(out, c.x);
+        out << ",\"y\":"; optional(out, c.y);
+        out << ",\"original_z\":" << c.original_z << ",\"requested_z\":" << c.requested_z
+            << ",\"written_z\":" << c.written_z << ",\"inserted\":" << c.inserted
+            << ",\"clamped\":" << c.clamped << ",\"drawing\":" << c.drawing
+            << ",\"reason\":" << quote(c.reason) << '}';
+    }
+    return out.str() + "\n  ]\n}\n";
+}
+} // namespace lean
