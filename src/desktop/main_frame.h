@@ -16,6 +16,7 @@ class wxNotebook;
 class wxStaticText;
 class wxTextCtrl;
 class ChangeList;
+class CodeView;
 
 class MainFrame final : public wxFrame {
 public:
@@ -38,10 +39,13 @@ private:
     wxCheckBox *up_enabled_{}, *down_enabled_{}, *minimum_enabled_{},
                *maximum_enabled_{}, *assumptions_{};
     wxChoice* frequency_{};
+    wxCheckBox* sync_scroll_{};
     wxButton *open_{}, *calculate_{}, *cancel_{}, *export_{};
     wxStaticText *path_label_{}, *summary_{};
     wxNotebook* notebook_{};
-    wxTextCtrl *input_preview_{}, *output_preview_{}, *messages_{};
+    wxTextCtrl* messages_{};
+    CodeView *input_preview_{}, *output_preview_{}, *compare_input_{},
+             *compare_output_{}, *diff_preview_{};
     ChangeList* changes_{};
     std::shared_ptr<const lean::Source> source_;
     std::shared_ptr<Completion> completed_;
@@ -58,4 +62,5 @@ private:
     void calculate();
     void receive(wxThreadEvent& event);
     void export_file();
+    void sync_code_scroll(CodeView* source, bool vertical, bool horizontal);
 };

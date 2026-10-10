@@ -1,9 +1,11 @@
 #include "main_frame.h"
+#include "code_view.h"
 #include "io/files.h"
 
 #include <wx/button.h>
 #include <wx/checkbox.h>
 #include <wx/choice.h>
+#include <wx/display.h>
 #include <wx/filedlg.h>
 #include <wx/listctrl.h>
 #include <wx/menu.h>
@@ -17,6 +19,7 @@
 #include <wx/stattext.h>
 #include <wx/textctrl.h>
 #include <wx/thread.h>
+#include <wx/utils.h>
 
 #include <algorithm>
 #include <charconv>
@@ -35,17 +38,6 @@ wxString text(std::string_view value)
 wxString value(std::optional<double> number)
 {
     return number ? text(lean::number(*number)) : wxString("-");
-}
-wxString preview(std::string_view content)
-{
-    constexpr std::size_t limit = 200'000;
-    auto length = std::min(content.size(), limit);
-    while (length > 0 && length < content.size() &&
-           (static_cast<unsigned char>(content[length]) & 0xc0) == 0x80) --length;
-    auto result = text(content.substr(0, length));
-    if (length < content.size())
-        result += "\n\n[Preview shortened for responsiveness. Export includes the complete output.]";
-    return result;
 }
 std::filesystem::path path_from_wx(const wxString& path)
 {
@@ -139,7 +131,9 @@ MainFrame::MainFrame()
 
     auto* splitter = new wxSplitterWindow(panel, wxID_ANY, wxDefaultPosition,
                                           wxDefaultSize, wxSP_LIVE_UPDATE);
-    auto* settings_panel = new wxScrolledWindow(splitter);
+    auto* left_splitter = new wxSplitterWindow(splitter, wxID_ANY, wxDefaultPosition,
+                                               wxDefaultSize, wxSP_LIVE_UPDATE);
+    auto* settings_panel = new wxScrolledWindow(left_splitter);
     settings_panel->SetScrollRate(0, FromDIP(12));
     auto* left = new wxBoxSizer(wxVERTICAL);
     auto* example = new wxButton(settings_panel, example_id, "Load example calibration");
@@ -216,23 +210,64 @@ MainFrame::MainFrame()
     settings_panel->SetSizer(left);
     settings_panel->FitInside();
 
+    auto* messages_panel = new wxPanel(left_splitter);
+    auto* messages_layout = new wxBoxSizer(wxVERTICAL);
+    messages_layout->Add(new wxStaticText(messages_panel, wxID_ANY, "Messages"),
+                          0, wxALL, 8);
+    messages_ = read_only(messages_panel);
+    messages_->SetName("Messages");
+    messages_layout->Add(messages_, 1, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 8);
+    messages_panel->SetSizer(messages_layout);
+    left_splitter->SetMinimumPaneSize(FromDIP(100));
+    left_splitter->SetSashGravity(0.75);
+    left_splitter->SplitHorizontally(settings_panel, messages_panel, FromDIP(510));
+
     auto* right = new wxPanel(splitter);
     auto* right_layout = new wxBoxSizer(wxVERTICAL);
     summary_ = new wxStaticText(right, wxID_ANY, "No calculation yet.");
     right_layout->Add(summary_, 0, wxEXPAND | wxALL, 8);
     notebook_ = new wxNotebook(right, wxID_ANY);
     changes_ = new ChangeList(notebook_);
-    messages_ = read_only(notebook_);
-    input_preview_ = read_only(notebook_);
-    output_preview_ = read_only(notebook_);
+    input_preview_ = new CodeView(notebook_, "Input code");
+    output_preview_ = new CodeView(notebook_, "Output code");
     notebook_->AddPage(changes_, "Changes");
-    notebook_->AddPage(messages_, "Messages");
     notebook_->AddPage(input_preview_, "Input");
     notebook_->AddPage(output_preview_, "Output");
+    auto* compare = new wxPanel(notebook_);
+    auto* compare_layout = new wxBoxSizer(wxVERTICAL);
+    sync_scroll_ = new wxCheckBox(compare, wxID_ANY, "Sync scrolling");
+    sync_scroll_->SetValue(true);
+    sync_scroll_->SetToolTip("Link all three panes by file line and horizontal position. Diff skips unchanged lines.");
+    compare_layout->Add(sync_scroll_, 0, wxALL, 6);
+    auto* comparison_layout = new wxBoxSizer(wxHORIZONTAL);
+    const auto add_code_pane = [&](const char* title, bool diff) {
+        auto* pane = new wxPanel(compare);
+        auto* layout = new wxBoxSizer(wxVERTICAL);
+        layout->Add(new wxStaticText(pane, wxID_ANY, title), 0, wxALL, 6);
+        auto* code = new CodeView(pane, title, diff);
+        layout->Add(code, 1, wxEXPAND);
+        pane->SetSizer(layout);
+        pane->SetMinSize(wxSize(0, 0));
+        comparison_layout->Add(pane, 1, wxEXPAND | wxLEFT | wxRIGHT, 3);
+        return code;
+    };
+    compare_input_ = add_code_pane("Input", false);
+    compare_output_ = add_code_pane("Output", false);
+    diff_preview_ = add_code_pane("Diff", true);
+    compare_layout->Add(comparison_layout, 1, wxEXPAND);
+    compare->SetSizer(compare_layout);
+    for (auto* view : {compare_input_, compare_output_, diff_preview_})
+        view->on_scroll = [this, view](bool vertical, bool horizontal) {
+            sync_code_scroll(view, vertical, horizontal);
+        };
+    sync_scroll_->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent&) {
+        sync_code_scroll(compare_input_, true, true);
+    });
+    notebook_->AddPage(compare, "Diff");
     right_layout->Add(notebook_, 1, wxEXPAND | wxALL, 8);
     right->SetSizer(right_layout);
     splitter->SetMinimumPaneSize(FromDIP(300));
-    splitter->SplitVertically(settings_panel, right, FromDIP(420));
+    splitter->SplitVertically(left_splitter, right, FromDIP(420));
     outer->Add(splitter, 1, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 8);
     panel->SetSizer(outer);
 
@@ -263,17 +298,31 @@ MainFrame::MainFrame()
         if (index >= completed_->result.changes.size()) return;
         const auto line = completed_->result.changes[index].output_line;
         notebook_->SetSelection(3);
-        const auto position = output_preview_->XYToPosition(0, static_cast<long>(line - 1));
-        if (position != wxInvalidTextCoord) output_preview_->ShowPosition(position);
+        output_preview_->show_line(line);
+        compare_input_->show_line(completed_->result.changes[index].source_line);
+        const bool visible = compare_output_->show_line(line);
+        diff_preview_->show_line(line);
+        sync_code_scroll(compare_output_, true, false);
+        if (!visible) SetStatusText("This line is beyond the code preview limit; see the Changes values or exported file.");
     });
     Bind(wxEVT_CLOSE_WINDOW, [this](wxCloseEvent& event) {
         worker_.request_stop();
         if (worker_.joinable()) worker_.join();
         event.Skip();
     });
-    SetMinSize(FromDIP(wxSize(980, 600)));
-    SetClientSize(FromDIP(wxSize(1240, 790)));
-    Centre();
+    // Size the entire window in pixels, including its title bar and borders.
+    // Use the pointer's display and reserve taskbar space via its work area.
+    const int display_index = wxDisplay::GetFromPoint(wxGetMousePosition());
+    const wxDisplay display(display_index == wxNOT_FOUND ? 0U : static_cast<unsigned>(display_index));
+    const auto area = display.GetClientArea();
+    wxSize initial(1080, 720);
+    if (area.width < initial.x || area.height < initial.y)
+        initial = wxSize(std::max(1, area.width * 85 / 100),
+                         std::max(1, area.height * 85 / 100));
+    // The old minimum must not force the window beyond a smaller display.
+    SetMinSize(wxSize(std::min(980, initial.x), std::min(600, initial.y)));
+    SetSize(area.x + (area.width - initial.x) / 2,
+            area.y + (area.height - initial.y) / 2, initial.x, initial.y);
 }
 
 MainFrame::~MainFrame()
@@ -282,6 +331,15 @@ MainFrame::~MainFrame()
     // event here, but it never accesses controls or outlives their owner.
     worker_.request_stop();
     if (worker_.joinable()) worker_.join();
+}
+
+void MainFrame::sync_code_scroll(CodeView* source, bool vertical, bool horizontal)
+{
+    if (!sync_scroll_->GetValue()) return;
+    const auto line = source->first_file_line();
+    const auto offset = source->horizontal_offset();
+    for (auto* view : {compare_input_, compare_output_, diff_preview_})
+        if (view != source) view->sync_scroll(line, offset, vertical, horizontal);
 }
 
 void MainFrame::update_buttons()
@@ -307,7 +365,9 @@ void MainFrame::invalidate()
     worker_.request_stop();
     completed_.reset();
     changes_->set_result({});
-    output_preview_->Clear();
+    output_preview_->clear();
+    compare_output_->clear();
+    diff_preview_->clear();
     messages_->Clear();
     summary_->SetLabel(source_ ? "Settings/input changed. Calculate to prepare a new output." : "No calculation yet.");
     SetStatusText(source_ ? "Ready to calculate." : "Open a G-code file.");
@@ -378,8 +438,10 @@ void MainFrame::open_file()
         invalidate();
         path_label_->SetLabel(dialog.GetPath() + " | " + text(source_->encoding));
         path_label_->SetToolTip(dialog.GetPath());
-        input_preview_->ChangeValue(preview(source_->text));
-        notebook_->SetSelection(2);
+        auto input = lean::preview::code(source_->text);
+        input_preview_->set_document(input);
+        compare_input_->set_document(std::move(input));
+        notebook_->SetSelection(1);
         SetStatusText("Input loaded. Check calibration and pen heights, then Calculate.");
         Layout();
     } catch (const std::exception& error) {
@@ -397,7 +459,7 @@ void MainFrame::calculate()
         completion->source = source_;
         completed_.reset();
         changes_->set_result({});
-        output_preview_->Clear(); messages_->Clear();
+        output_preview_->clear(); compare_output_->clear(); diff_preview_->clear(); messages_->Clear();
         auto event = std::make_unique<wxThreadEvent>(EVT_CORRECTION_DONE);
         event->SetPayload(completion);
         busy_ = true;
@@ -443,7 +505,11 @@ void MainFrame::receive(wxThreadEvent& event)
     messages_->ChangeValue(text(diagnostics));
     if (r.success) {
         changes_->set_result(std::shared_ptr<const lean::Result>(completed_, &completed_->result));
-        output_preview_->ChangeValue(preview(r.output));
+        auto output = lean::preview::code(r.output);
+        output_preview_->set_document(output);
+        compare_output_->set_document(std::move(output));
+        diff_preview_->set_document(lean::preview::diff(completed_->source->text, r.output));
+        sync_code_scroll(compare_input_, true, true);
         const std::string summary =
             std::to_string(r.replaced) + " Z words written | " + std::to_string(r.inserted) +
             " Z words added | " + std::to_string(r.clamped) + " clamped\nDrawing Z: " +
@@ -454,7 +520,7 @@ void MainFrame::receive(wxThreadEvent& event)
                                  "Output validated. Ready to export to a new file.");
     } else {
         summary_->SetLabel(r.cancelled ? "Calculation cancelled." : "Calculation blocked. See Messages for the source line and reason.");
-        notebook_->SetSelection(1);
+        messages_->ShowPosition(0);
         SetStatusText("No exportable output.");
     }
     update_buttons();

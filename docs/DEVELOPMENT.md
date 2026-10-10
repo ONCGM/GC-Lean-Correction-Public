@@ -56,7 +56,7 @@ for example, clicking Calculate calls `MainFrame::calculate()`.
 4. **Run:** Windows loads that executable and its required DLLs.
 
 The wxWidgets `.lib` files tell the linker how to use its DLLs. The matching
-`.dll` files must also be available at runtime. Our build copies the two
+`.dll` files must also be available at runtime. Our build copies the three
 required wxWidgets DLLs beside the desktop executable. Debug gets the Debug
 DLLs; Release and the ASan configuration get the Release DLLs.
 
@@ -206,14 +206,15 @@ evidence for the exercised code paths, not a proof of memory safety.
 | Configuration | Build tool | Result |
 | --- | --- | --- |
 | Debug | MSBuild | Desktop/setup/tests built; 2/2 CTest checks passed, including 17 correction groups; owner screenshot shows the expected reference result |
-| Release | MSBuild | Desktop/setup/tests built; 2/2 CTest checks passed, including 17 correction groups |
+| Release | MSBuild | Desktop/setup/tests built; 2/2 CTest checks passed, including 17 correction groups; owner confirmed successful GUI export of both G-code and JSON report |
 | RelWithDebInfo + ASan | NMake | Desktop/setup/tests built; 2/2 CTest checks passed, including 17 correction groups, with no sanitizer errors reported |
 
 No compiler warnings were reported by these builds. The assistant's desktop
 capture tool timed out, so visual checks use the owner's evidence. The owner
 observed a temporary "Not Responding" state after calculation and confirmed
-that it recovered; its cause is unconfirmed. Other operating systems,
-Release/ASan GUI interaction, and IDE breakpoint stepping remain unverified.
+that it recovered; its cause is unconfirmed. The owner subsequently confirmed
+successful export of both files from the Release GUI. Other operating systems,
+ASan GUI interaction, and IDE breakpoint stepping remain unverified.
 
 An initial ASan CTest run stalled, and the next attempt showed Windows error
 0xc0000135. The owner's dialog identified the missing
@@ -240,6 +241,25 @@ Debug, Release, and ASan builds/tests using NMake under
 `out/build/verify-nmake-*`. The original missing-SDK issue is resolved.
 The `.vsconfig` file records the C++ workload, compiler, SDK, CMake tools,
 and AddressSanitizer for reproducing the tool installation.
+
+## Layout follow-up, 10 October 2026
+
+Changes/Input/Output tabs remain, with a new Diff tab containing three code
+columns and Messages at bottom left. Numbered read-only code panes use
+wxStyledTextCtrl, requiring the stc component/DLL in addition to core/base.
+CMake derives the stc DLL path from the configured core DLL, preserving local
+presets. `gc_lean_preview` builds bounded previews without a wxWidgets dependency.
+
+Debug build and all 3 CTest checks passed. The new `preview_contract` verifies
+line mapping, newlines, Unicode, bounds, and all 197 cube-shade diff pairs
+against saved output. Release/ASan have not been rerun for this UI patch;
+earlier milestone results above are historical. The owner reports manual launch
+works; the assistant launch did not display a window. Visual verification of
+the new Debug layout was subsequently confirmed by the owner's screenshot:
+all three code columns, line numbers, diff coloring, retained tabs, and
+bottom-left Messages are visible. The requested 1080x720 outer-window default
+and 85%-of-work-area fallback are implemented; smaller-display behavior still
+needs visual verification.
 
 ## Git and the next slice
 

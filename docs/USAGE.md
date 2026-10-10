@@ -14,8 +14,8 @@ outside-area policies, feed overrides, and pen-up clearance are future work.
    drawing Z at/below -11.5, and minimum corrected Z -15.
 4. Click **Calculate**. Expect **76 Z words written, 842 added, 0 clamped**,
    with drawing Z from **-13.6116 to -11.7125 mm**.
-5. Inspect **Changes** and **Messages**. Double-clicking a Changes row selects
-   its line in the Output preview, if that line fits in the preview.
+5. Inspect **Changes** and **Messages** at bottom left. Double-clicking a Changes
+   row opens **Diff** and selects its code lines, if they fit in the previews.
 6. Choose **Export** and a new filename. The app saves that G-code file and
    a report alongside it: `name.corrected.gcode.report.json`.
 
@@ -85,8 +85,9 @@ to the first usable plane build.
 
 Resource limits are 32 MiB input bytes, 250,000 text lines, 64 KiB per line,
 128 words per line, and numeric magnitudes at most 1e9. Exceeding a limit is an
-error. Input/Output previews show at most 200,000 UTF-8 bytes; export keeps the
-complete validated output. Messages/report include source XY bounds and up to
+error. Each code preview shows at most 200,000 UTF-8 bytes and 10,000 rows,
+ending at complete lines (complete removed/added pairs in Diff). Export keeps
+the complete validated output. Messages/report include source XY bounds and up to
 100 distinct source Z levels for inspection.
 
 ## Calculation and export behavior
@@ -108,6 +109,27 @@ also refuses a destination created concurrently. The pair is not one atomic
 transaction: if the G-code is saved but report publication fails, the app
 reports that partial success and leaves the completed G-code intact.
 
-Ctrl+O opens, F5 calculates, and Ctrl+S exports. The left pane scrolls on smaller
-windows; the divider and result columns can be resized. Settings are not yet
-saved between runs.
+The **Changes**, **Input**, and **Output** tabs remain available. **Diff** adds
+three side-by-side columns: original input, corrected output, and changed lines
+only. Removed input lines are red with a minus sign; added output lines are
+green with a plus sign. Every code pane has one-based file line numbers;
+Diff repeats the relevant input/output line number for each pair. This is a
+line-aligned comparison for the current pipeline, not a reordered-code diff.
+Code views are read-only.
+
+**Sync scrolling** in the Diff tab starts enabled. Scrolling any of its three
+panes links the others vertically by file line and horizontally by scroll
+position. For an unchanged line, the changes-only Diff follows the next changed
+line (or its final change at the end). Preview and scrollbar limits still apply.
+Turn the toggle off for independent scrolling; turning it on aligns to Input.
+The separate Input and Output tabs are not linked by this toggle.
+
+**Messages** appears only at bottom left, below the settings, with a draggable
+horizontal divider. Settings scroll independently on smaller windows.
+Ctrl+O opens, F5 calculates, and Ctrl+S exports. The left/right divider and
+result columns can be resized. Settings are not yet saved between runs.
+
+The initial outer window size is 1080x720 pixels. If either dimension exceeds
+the usable area of the display under the pointer, the window starts at 85% of
+that area's width and height, centered there. The usable area excludes the
+taskbar; the minimum size also adapts so it cannot defeat this fallback.

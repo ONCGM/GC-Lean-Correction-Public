@@ -151,6 +151,42 @@ Automated file validation does not establish physical calibration. A user-run te
 - Other OS ports/installers only if later requested; the current tool choices remain useful across projects.
 - Public distribution features, accounts, cloud sync, and automatic updates if they become useful.
 
+## Future optimization: skip redundant pen lifts
+
+Requested by the owner on 10 October 2026 after the brush unipen cube-shade
+plot. This is a recorded future feature, not implemented or scheduled as the
+next slice. Proposed toggle label: **Skip redundant pen lifts**; proposed
+default: off.
+
+When enabled, inspect every consecutive stroke boundary. If the pen lifts
+and then lowers to begin the next stroke at the same resolved X/Y coordinate,
+with no intervening XY movement, omit the redundant up/down swing and continue
+directly into the next drawing segment. A same-coordinate travel command can
+be part of this sequence. Merely returning to the same XY after travelling
+elsewhere does not qualify; do not reorder strokes or bridge a gap.
+
+Engineering requirements to settle and verify when implementing:
+
+- Resolve modal/omitted coordinates and pen state from executable words;
+  comments alone do not establish equivalence. Proposed first scope is exact
+  resolved XY equality, with no proximity-based joining.
+- Preserve intended drawing-depth changes and effective corrected Z at the
+  join; retain any necessary Z adjustment rather than flattening depths.
+- Preserve required modal/feed effects even when removing a motion command,
+  so a lift, travel, or lowering feed cannot accidentally become drawing feed.
+- Do not optimize across pauses/dwells, tool or spindle changes, program ends,
+  coordinate-system changes, or other operations requiring the original state.
+- Preserve comments and original input. Report skipped cycles and affected
+  source lines, with accurate output mapping for omitted commands.
+- Disabling the toggle retains existing behavior. Repeated calculations start
+  from original input; toggling invalidates previous output like other settings.
+
+Acceptance examples should cover the cube-shade shared endpoints, a
+same-coordinate travel command, omitted axes, a real XY gap, an excursion that
+returns to the starting XY, changed drawing depth, modal feed changes, and an
+intervening pause. Add a separate optimized expectation while preserving the
+owner's physically tested, unoptimized fixture.
+
 ## Next implementation slice
 
 The plane pipeline and its GUI are implemented. Prepare the next slice for the

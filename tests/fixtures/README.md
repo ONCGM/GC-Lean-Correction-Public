@@ -18,3 +18,34 @@ Continuous endpoint mode corrects 76 explicit drawing Z commands and inserts
 The C++ test compares every interpreted XY/Z endpoint against the reference,
 checks source-byte retention, and separately exercises malformed input,
 comments, modal state, clamping, repeat calculations, and export protection.
+
+## Brush unipen: cube-shade physical test, 10 October 2026
+
+The owner supplied `cube-shade.gcode`, `cube-shade.corrected.gcode`, and
+`cube-shade.corrected.gcode.report.json` after a physical plot on a roughly
+A4-sized piece, with X0 Y0 at bottom left. These files retain the tested
+settings and output; do not replace them with an untested calibration.
+
+Tested settings: X 0..220, offsets +0.15..-4; Y 0..280, offsets 0..-0.5 mm.
+Source pen-up Z is 0 and drawing Z is -6; both height overrides are disabled.
+Continuous endpoint correction is enabled, with minimum Z -15 and no maximum.
+The report records 22 replaced Z words, 175 inserted, and 0 clamped, with
+drawing Z spanning -10.1093..-6.0824 mm across 249 text lines.
+
+The owner reported that the completed plot reproduced roughly 97% of the
+picture, with one line missing contact height; this is an informal physical
+assessment, not a measured software accuracy rate. Minor tuning remains.
+The likely next X maximum offset is -4.25 to -4.5 mm instead of -4; that range
+is a candidate adjustment, not a tested result or an updated fixture setting.
+
+A separate read-only PowerShell check verified all 197 reported corrections
+against the plane formula and exported Z, within four-decimal rounding, and
+checked that XY, feeds, comments, and unchanged lines were preserved. This
+fixture is now exercised by the compiled `preview_contract` test: it reproduces
+the saved settings, compares complete output, and verifies all 197 diff pairs
+and their source/output line mapping. Dedicated count/range and original-file
+preservation assertions remain on the broader fixture checklist.
+
+The physical test also prompted the future same-coordinate pen-lift
+optimization recorded in ROADMAP.md. The existing fixture remains the
+unoptimized reference.

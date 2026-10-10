@@ -12,6 +12,7 @@ The first user is the project owner, using a generic GRBL controller and differe
 
 ## Read the plan
 
+- [Latest session handoff](docs/HANDOFF.md): committed milestone, verification, working agreement, and proposed next step.
 - [Product specification](docs/PRODUCT-SPEC.md): workflow, grid behavior, correction controls, and export reporting.
 - [Technical plan](docs/TECHNICAL-PLAN.md): desktop stack, architecture, G-code handling, interpolation, and precision.
 - [Build roadmap](docs/ROADMAP.md): small implementation stages with acceptance checks.
