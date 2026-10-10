@@ -34,6 +34,13 @@ can change during implementation; USAGE.md states what is currently available.
 
 ## Proposed defaults
 
+Follow-up authorization on 10 October 2026: the owner accepted the current
+layout/fixture slice and requested saved calibration profiles plus a simple
+Settings dialog (window size, default calibration, and relevant existing
+preferences), followed by the redundant pen-lift toggle. Both are implemented.
+The editable grid is deferred until after these features. Profiles use
+versioned JSON; optimization defaults off and preserves text-line positions.
+
 | ID | Default and reason |
 | --- | --- |
 | P01 | Development baseline: C++20, wxWidgets with UI/layouts written in C++, CMake presets, and CTest with a C++ test executable. Implemented core/file tests do not depend on the GUI toolkit. |

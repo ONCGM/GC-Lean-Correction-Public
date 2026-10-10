@@ -23,7 +23,7 @@ The planning documents describe the broader product. [The usage guide](docs/USAG
 ## Run the app
 
 For ordinary use on this development machine, run
-`out/build/windows-wx/Release/gc_lean_desktop.exe`. Keep its two wxWidgets DLLs
+`out/build/windows-wx/Release/gc_lean_desktop.exe`. Keep its three wxWidgets DLLs
 beside it. This is a development build, not an installer.
 
 To debug in Visual Studio, use
@@ -42,6 +42,11 @@ Local wxWidgets paths live in ignored `CMakeUserPresets.json`; the checked-in
 `CMakeUserPresets.json.example` documents how to recreate it.
 
 ## Implementation direction
+
+The current follow-up adds named JSON calibration profiles, a Settings dialog
+for window size/default calibration/scroll synchronization, and an optional
+same-coordinate pen-lift optimization. The Diff tab retains numbered Input,
+Output, and changed-line panes. See USAGE.md for exact behavior and limits.
 
 C++ is the confirmed implementation language for both the correction engine and desktop UI. The selected stack is C++20, wxWidgets, and CMake, with layouts and behavior written directly in C++. The owner selected wxWidgets in place of the earlier Qt proposal. The installed development baseline is wxWidgets 3.3.3 with the MSVC x64 DLL package.
 

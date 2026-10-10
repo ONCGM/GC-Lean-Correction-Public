@@ -305,6 +305,66 @@ int main(int argc, char** argv)
         throws([&] { lean::files::export_new(input, temp.path / "bad.gcode", source, s, bad); });
         require(!fs::exists(temp.path / "bad.gcode"), "Unvalidated output published.");
     });
+    run("Redundant pen lifts preserve modal feeds, comments and line mapping", [] {
+        const auto source = lean::decode("G21 G90\r\nG1 Z2 F900\r\nX0 Y0 F2000\r\nZ-1 F300\r\nX10 Y10 F2000\r\nG0 Z2 F900 (lift)\r\nG0 X10 Y10 F6000 ; same XY\r\nG1 Z-1 F300 (lower)\r\nX5 Y5 F2000\r\nG1 Z2 F900\r\nM30\r\n");
+        auto settings = small_plane(); const auto baseline = lean::calculate(source, settings); success(baseline);
+        settings.skip_redundant_lifts = true;
+        const auto result = lean::calculate(source, settings); success(result);
+        require(result.skipped_lifts.size() == 1 && result.omitted == 3, "Expected one cycle with three omitted motions.");
+        require(result.skipped_lifts[0].lower_omitted, "Equal-depth lowering should be omitted.");
+        const auto output = lean::detail::parse(result.output, true);
+        for (std::size_t i = 5; i <= 7; ++i) {
+            require(!output.lines[i].moves && output.lines[i].ending == "\r\n", "Omitted command still moves or lost newline.");
+            near(*output.lines[i].z, -2.5);
+        }
+        require(result.output.find("F900 (lift)") != std::string::npos && result.output.find("F6000 ; same XY") != std::string::npos &&
+                result.output.find("F300 (lower)") != std::string::npos, "Modal feed/comment lost.");
+        require(lean::calculate(source, settings).output == result.output, "Optimization accumulates on repeat.");
+        auto bad = result; bad.skipped_lifts[0].lift_line = 3; throws([&] { lean::validate_output(source, bad); });
+        bad = result; bad.skipped_lifts.clear(); throws([&] { lean::validate_output(source, bad); });
+        settings.skip_redundant_lifts = false;
+        require(lean::calculate(source, settings).output == baseline.output, "Toggle-off output changed.");
+    });
+    run("Pen-lift optimization retains depth changes and rejects barriers/gaps", [] {
+        const std::string prefix = "G21 G90\nG1 Z2 F900\nX0 Y0 F2000\nZ-1 F300\nX10 Y10 F2000\nG0 Z2 F900\n";
+        const std::string tail = "G1 Z-1 F300\nX5 Y5 F2000\nG1 Z2 F900\nM30\n";
+        auto settings = small_plane(); settings.skip_redundant_lifts = true;
+        for (const auto* barrier : {"M0\n", "M3\n", "S100\n", "G4 P0\n", "G21\n", "G0 X9 Y10\nG0 X10\n", "G0 X9.9999 Y10\n"}) {
+            const auto result = lean::calculate(lean::decode(prefix + barrier + tail), settings); success(result);
+            require(result.skipped_lifts.empty(), "Optimized across a barrier or a real XY move.");
+        }
+        const auto modal = lean::calculate(lean::decode(prefix + "(comment)\n\nG0 X10 F6000\n" + tail), settings); success(modal);
+        require(modal.skipped_lifts.size() == 1, "Modal Y or comments prevented valid join.");
+        const auto depth = lean::calculate(lean::decode(prefix + "G0 X10 Y10\nG1 Z-1.3 F300\nX5 Y5 F2000\nG1 Z2 F900\nM30\n"), settings); success(depth);
+        require(depth.skipped_lifts.size() == 1 && !depth.skipped_lifts[0].lower_omitted && depth.omitted == 2, "Depth adjustment omitted.");
+        require(depth.output.find("Z-2.8000 F300") != std::string::npos, "Required corrected lowering lost.");
+        settings.frequency = lean::Frequency::pen_down;
+        const auto simple = lean::calculate(lean::decode(prefix + "G0 X10 Y10\n" + tail), settings); success(simple);
+        require(!simple.skipped_lifts[0].lower_omitted, "Simple-mode held height flattened.");
+        settings.frequency = lean::Frequency::continuous; settings.override_up = 3; settings.maximum_z = 2.5;
+        const auto limits = lean::calculate(lean::decode(prefix + "G0 X10 Y10\n" + tail), settings); success(limits);
+        require(limits.clamped == 2, "Omitted up move still counted as clamped/written.");
+    });
+    run("Cube fixture optimized export and complete report", [&] {
+        const auto source = lean::files::load(fixture_dir / "cube-shade.gcode");
+        const auto original = bytes(fixture_dir / "cube-shade.gcode");
+        lean::Settings settings;
+        settings.x = {0, 220, 0.15, -4}; settings.y = {0, 280, 0, -0.5};
+        settings.source_up = 0; settings.drawing_z_max = -6; settings.minimum_z = -15;
+        const auto baseline = lean::calculate(source, settings); success(baseline);
+        settings.skip_redundant_lifts = true;
+        const auto result = lean::calculate(source, settings); success(result);
+        require(!result.skipped_lifts.empty() && result.omitted > 0, "Cube fixture did not exercise optimization.");
+        near(*result.drawing_min, *baseline.drawing_min); near(*result.drawing_max, *baseline.drawing_max);
+        lean::validate_output(source, result);
+        Temporary temp(artifacts);
+        const auto output = temp.path / "cube.optimized.gcode";
+        lean::files::export_new(fixture_dir / "cube-shade.gcode", output, source, settings, result);
+        require(bytes(output) == result.output && bytes(fixture_dir / "cube-shade.gcode") == original, "Optimized export changed source or output.");
+        write(artifacts / "cube.optimized.report.json", lean::make_report(source, settings, result));
+        write(artifacts / "cube.optimized.gcode", result.output);
+        std::cout << "Cube: " << result.skipped_lifts.size() << " lift cycles skipped, " << result.omitted << " axis commands omitted.\n";
+    });
     std::cout << cases - failures << '/' << cases << " test groups passed.\n";
     return failures == 0 ? 0 : 1;
 }

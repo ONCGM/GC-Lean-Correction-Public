@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/correction.h"
+#include "io/profiles.h"
 
 #include <wx/frame.h>
 
@@ -37,11 +38,11 @@ private:
 
     std::array<wxTextCtrl*, field_count> fields_{};
     wxCheckBox *up_enabled_{}, *down_enabled_{}, *minimum_enabled_{},
-               *maximum_enabled_{}, *assumptions_{};
+               *maximum_enabled_{}, *assumptions_{}, *skip_lifts_{};
     wxChoice* frequency_{};
     wxCheckBox* sync_scroll_{};
     wxButton *open_{}, *calculate_{}, *cancel_{}, *export_{};
-    wxStaticText *path_label_{}, *summary_{};
+    wxStaticText *path_label_{}, *summary_{}, *profile_label_{};
     wxNotebook* notebook_{};
     wxTextCtrl* messages_{};
     CodeView *input_preview_{}, *output_preview_{}, *compare_input_{},
@@ -50,6 +51,8 @@ private:
     std::shared_ptr<const lean::Source> source_;
     std::shared_ptr<Completion> completed_;
     std::filesystem::path input_path_;
+    std::filesystem::path preferences_path_;
+    lean::profiles::Preferences preferences_;
     std::jthread worker_;
     std::size_t revision_{};
     bool busy_{};
@@ -63,4 +66,8 @@ private:
     void receive(wxThreadEvent& event);
     void export_file();
     void sync_code_scroll(CodeView* source, bool vertical, bool horizontal);
+    void load_profile();
+    void save_profile();
+    void edit_preferences();
+    void apply_window_size();
 };

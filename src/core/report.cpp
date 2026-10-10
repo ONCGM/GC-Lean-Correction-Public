@@ -53,9 +53,11 @@ std::string make_report(const Source& source, const Settings& s, const Result& r
     out << ",\n    \"minimum_z\":"; optional(out, s.minimum_z);
     out << ",\"maximum_z\":"; optional(out, s.maximum_z);
     out << ",\n    \"frequency\":" << quote(s.frequency == Frequency::continuous ? "continuous_endpoints" : "pen_down_commands")
-        << ",\n    \"assume_mm_absolute\":" << s.assume_mm_absolute << "\n  },"
+        << ",\n    \"assume_mm_absolute\":" << s.assume_mm_absolute
+        << ",\n    \"skip_redundant_lifts\":" << s.skip_redundant_lifts << "\n  },"
         << "\n  \"counts\":{\"replaced\":" << r.replaced << ",\"inserted\":" << r.inserted
-        << ",\"clamped\":" << r.clamped << "},\n  \"drawing_z_min\":";
+        << ",\"clamped\":" << r.clamped << ",\"omitted_moves\":" << r.omitted
+        << ",\"skipped_pen_lifts\":" << r.skipped_lifts.size() << "},\n  \"drawing_z_min\":";
     optional(out, r.drawing_min);
     out << ",\"drawing_z_max\":"; optional(out, r.drawing_max);
     out << ",\n  \"source_xy_bounds\":{\"x_min\":"; optional(out, r.x_min);
@@ -75,6 +77,14 @@ std::string make_report(const Source& source, const Settings& s, const Result& r
         out << "\n    {\"source_line\":" << d.line << ",\"error\":" << d.error
             << ",\"message\":" << quote(d.message) << '}';
     }
+    out << "\n  ],\n  \"skipped_pen_lifts\":[";
+    for (std::size_t i = 0; i < r.skipped_lifts.size(); ++i) {
+        const auto& cycle = r.skipped_lifts[i];
+        if (i) out << ',';
+        out << "\n    {\"source_lift_line\":" << cycle.lift_line << ",\"source_lower_line\":" << cycle.lower_line
+            << ",\"output_lift_line\":" << cycle.lift_line << ",\"output_lower_line\":" << cycle.lower_line
+            << ",\"x\":" << cycle.x << ",\"y\":" << cycle.y << ",\"lowering_omitted\":" << cycle.lower_omitted << '}';
+    }
     out << "\n  ],\n  \"changes\":[";
     for (std::size_t i = 0; i < r.changes.size(); ++i) {
         const auto& c = r.changes[i];
@@ -87,7 +97,7 @@ std::string make_report(const Source& source, const Settings& s, const Result& r
         out << ",\"original_z\":" << c.original_z << ",\"requested_z\":" << c.requested_z
             << ",\"written_z\":" << c.written_z << ",\"inserted\":" << c.inserted
             << ",\"clamped\":" << c.clamped << ",\"drawing\":" << c.drawing
-            << ",\"reason\":" << quote(c.reason) << '}';
+            << ",\"omitted\":" << c.omitted << ",\"reason\":" << quote(c.reason) << '}';
     }
     return out.str() + "\n  ]\n}\n";
 }

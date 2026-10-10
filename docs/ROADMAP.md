@@ -44,6 +44,9 @@ Suggested hand-coding slices: byte decoding; word lexer; modal position replay; 
 
 ## Stage 2: editable grid and saved calibration
 
+Named plane profiles and app preferences are now implemented as a separate
+follow-up. The editable grid and its persistence remain future work.
+
 Build the main grid view and point inspector. Add regular row/column counts, nominal coordinates plus per-point shifts, pin toggles, corner confirmation, neighbor averaging, reset/undo, local linear interpolation, and JSON save/load.
 
 Prototype the temporary helper region for unpinned boundaries. Keep helper points visually distinct and derived; do not let them change the selected correction scope.
@@ -154,9 +157,11 @@ Automated file validation does not establish physical calibration. A user-run te
 ## Future optimization: skip redundant pen lifts
 
 Requested by the owner on 10 October 2026 after the brush unipen cube-shade
-plot. This is a recorded future feature, not implemented or scheduled as the
-next slice. Proposed toggle label: **Skip redundant pen lifts**; proposed
-default: off.
+plot, then explicitly authorized after saved profiles. Implemented as
+**Skip redundant pen lifts**, default off. Source text-line slots and G/F/N
+words remain while redundant axis words are omitted; required depth changes
+are retained. The checks below describe the implemented contract; physical
+validation remains an owner check.
 
 When enabled, inspect every consecutive stroke boundary. If the pen lifts
 and then lowers to begin the next stroke at the same resolved X/Y coordinate,
@@ -189,8 +194,8 @@ owner's physically tested, unoptimized fixture.
 
 ## Next implementation slice
 
-The plane pipeline and its GUI are implemented. Prepare the next slice for the
-owner's review before adding features. A saved plane-calibration preset is a
-small practical follow-up; Stage 2 adds the grid against this working export
-engine. Do not treat this milestone as completing all planned product features.
+The plane pipeline, profiles/settings, and optional redundant-lift optimization
+are implemented. The owner deferred the editable grid until after this slice.
+Prepare grid work for review before implementation; these milestones do not
+complete all planned product features.
 

@@ -7,6 +7,8 @@
 namespace lean::files {
 Source load(const std::filesystem::path& path);
 std::string utf8_path(const std::filesystem::path& path);
+// Complete staged write; replacement is opt-in for profiles/preferences only.
+void save_document(const std::filesystem::path& path, std::string_view text, bool replace);
 // Never overwrites existing files. The JSON name is output + ".report.json".
 // A filesystem failure may leave one fully written file; the error names it.
 void export_new(const std::filesystem::path& input,

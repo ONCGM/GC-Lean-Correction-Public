@@ -1,5 +1,6 @@
 #include "main_frame.h"
 #include "code_view.h"
+#include "settings_dialog.h"
 #include "io/files.h"
 
 #include <wx/button.h>
@@ -17,6 +18,7 @@
 #include <wx/splitter.h>
 #include <wx/statbox.h>
 #include <wx/stattext.h>
+#include <wx/stdpaths.h>
 #include <wx/textctrl.h>
 #include <wx/thread.h>
 #include <wx/utils.h>
@@ -31,6 +33,8 @@ wxDEFINE_EVENT(EVT_CORRECTION_DONE, wxThreadEvent);
 namespace {
 constexpr int calculate_id = wxID_HIGHEST + 1;
 constexpr int example_id = wxID_HIGHEST + 2;
+constexpr int load_profile_id = wxID_HIGHEST + 3;
+constexpr int save_profile_id = wxID_HIGHEST + 4;
 wxString text(std::string_view value)
 {
     return wxString::FromUTF8(value.data(), value.size());
@@ -98,6 +102,14 @@ private:
 MainFrame::MainFrame()
     : wxFrame(nullptr, wxID_ANY, "GC Lean Correction")
 {
+    std::string startup_message;
+    preferences_path_ = path_from_wx(wxStandardPaths::Get().GetUserLocalDataDir()) / "preferences.json";
+    try {
+        if (std::filesystem::exists(preferences_path_))
+            preferences_ = lean::profiles::parse_preferences(lean::profiles::read(preferences_path_));
+    } catch (const std::exception& error) {
+        startup_message = std::string("Could not load app settings; using defaults. ") + error.what();
+    }
     auto* file_menu = new wxMenu;
     file_menu->Append(wxID_OPEN, "&Open...\tCtrl+O");
     file_menu->Append(wxID_SAVE, "&Export...\tCtrl+S");
@@ -106,6 +118,10 @@ MainFrame::MainFrame()
     auto* job_menu = new wxMenu;
     job_menu->Append(calculate_id, "&Calculate\tF5");
     job_menu->Append(example_id, "Load &example calibration");
+    job_menu->Append(load_profile_id, "Load calibration &profile...");
+    job_menu->Append(save_profile_id, "&Save calibration profile...");
+    job_menu->AppendSeparator();
+    job_menu->Append(wxID_PREFERENCES, "Settings...");
     auto* menus = new wxMenuBar;
     menus->Append(file_menu, "&File"); menus->Append(job_menu, "&Job");
     SetMenuBar(menus);
@@ -120,6 +136,7 @@ MainFrame::MainFrame()
     export_ = new wxButton(panel, wxID_SAVE, "Export...");
     for (auto* button : {open_, calculate_, cancel_, export_})
         toolbar->Add(button, 0, wxRIGHT, 8);
+    toolbar->Add(new wxButton(panel, wxID_PREFERENCES, "Settings..."), 0, wxRIGHT, 8);
     toolbar->AddStretchSpacer();
     toolbar->Add(new wxStaticText(panel, wxID_ANY, "Plane compensation | millimeters"),
                  0, wxALIGN_CENTER_VERTICAL);
@@ -138,6 +155,13 @@ MainFrame::MainFrame()
     auto* left = new wxBoxSizer(wxVERTICAL);
     auto* example = new wxButton(settings_panel, example_id, "Load example calibration");
     left->Add(example, 0, wxEXPAND | wxALL, 8);
+    auto* profile_buttons = new wxBoxSizer(wxHORIZONTAL);
+    profile_buttons->Add(new wxButton(settings_panel, load_profile_id, "Load profile..."), 1, wxRIGHT, 4);
+    profile_buttons->Add(new wxButton(settings_panel, save_profile_id, "Save profile..."), 1);
+    left->Add(profile_buttons, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 8);
+    profile_label_ = new wxStaticText(settings_panel, wxID_ANY, "Calibration: current settings", wxDefaultPosition, wxDefaultSize, wxST_ELLIPSIZE_END);
+    profile_label_->SetMinSize(wxSize(0, -1));
+    left->Add(profile_label_, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 8);
 
     auto* plane = new wxStaticBoxSizer(wxVERTICAL, settings_panel, "Plane calibration (mm)");
     auto* grid = new wxFlexGridSizer(3, 6, 6);
@@ -202,6 +226,9 @@ MainFrame::MainFrame()
     left->Add(frequency_, 0, wxEXPAND | wxALL, 8);
     assumptions_ = new wxCheckBox(settings_panel, wxID_ANY, "Assume mm / absolute if omitted");
     left->Add(assumptions_, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 8);
+    skip_lifts_ = new wxCheckBox(settings_panel, wxID_ANY, "Skip redundant pen lifts");
+    skip_lifts_->SetToolTip("Join consecutive strokes at the exact same XY with no intervening movement or operation. Preserve depth changes and feeds.");
+    left->Add(skip_lifts_, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 8);
     auto* scope = new wxStaticText(settings_panel, wxID_ANY,
         "This version: absolute G0/G1 paths, separate lift/lower commands, and drawing inside the rectangle. "
         "Use the same work frame as the file. Pen-up clearance is not checked.");
@@ -236,7 +263,7 @@ MainFrame::MainFrame()
     auto* compare = new wxPanel(notebook_);
     auto* compare_layout = new wxBoxSizer(wxVERTICAL);
     sync_scroll_ = new wxCheckBox(compare, wxID_ANY, "Sync scrolling");
-    sync_scroll_->SetValue(true);
+    sync_scroll_->SetValue(preferences_.sync_scrolling);
     sync_scroll_->SetToolTip("Link all three panes by file line and horizontal position. Diff skips unchanged lines.");
     compare_layout->Add(sync_scroll_, 0, wxALL, 6);
     auto* comparison_layout = new wxBoxSizer(wxHORIZONTAL);
@@ -272,9 +299,19 @@ MainFrame::MainFrame()
     panel->SetSizer(outer);
 
     set_settings(lean::Settings{});
+    if (!preferences_.default_profile.empty()) {
+        try {
+            const auto profile = lean::profiles::parse(lean::profiles::read(path_from_wx(text(preferences_.default_profile))));
+            set_settings(profile.settings);
+            profile_label_->SetLabel("Default: " + text(profile.name));
+        } catch (const std::exception& error) {
+            startup_message += std::string("\nCould not load default calibration; using neutral settings. ") + error.what();
+        }
+    }
+    if (!startup_message.empty()) messages_->ChangeValue(text(startup_message));
     for (auto* field : fields_)
         field->Bind(wxEVT_TEXT, [this](wxCommandEvent&) { invalidate(); });
-    for (auto* check : {up_enabled_, down_enabled_, minimum_enabled_, maximum_enabled_, assumptions_})
+    for (auto* check : {up_enabled_, down_enabled_, minimum_enabled_, maximum_enabled_, assumptions_, skip_lifts_})
         check->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent&) { invalidate(); update_buttons(); });
     frequency_->Bind(wxEVT_CHOICE, [this](wxCommandEvent&) { invalidate(); });
     zero->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
@@ -290,6 +327,12 @@ MainFrame::MainFrame()
     Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { invalidate(); SetStatusText("Calculation cancelled."); }, wxID_CANCEL);
     Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { set_settings(lean::example_settings()); }, example_id);
     Bind(wxEVT_MENU, [this](wxCommandEvent&) { set_settings(lean::example_settings()); }, example_id);
+    Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { load_profile(); }, load_profile_id);
+    Bind(wxEVT_MENU, [this](wxCommandEvent&) { load_profile(); }, load_profile_id);
+    Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { save_profile(); }, save_profile_id);
+    Bind(wxEVT_MENU, [this](wxCommandEvent&) { save_profile(); }, save_profile_id);
+    Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { edit_preferences(); }, wxID_PREFERENCES);
+    Bind(wxEVT_MENU, [this](wxCommandEvent&) { edit_preferences(); }, wxID_PREFERENCES);
     Bind(wxEVT_MENU, [this](wxCommandEvent&) { Close(); }, wxID_EXIT);
     Bind(EVT_CORRECTION_DONE, &MainFrame::receive, this);
     changes_->Bind(wxEVT_LIST_ITEM_ACTIVATED, [this](wxListEvent& event) {
@@ -310,12 +353,18 @@ MainFrame::MainFrame()
         if (worker_.joinable()) worker_.join();
         event.Skip();
     });
+    apply_window_size();
+}
+
+void MainFrame::apply_window_size()
+{
+    if (IsMaximized()) Maximize(false);
     // Size the entire window in pixels, including its title bar and borders.
     // Use the pointer's display and reserve taskbar space via its work area.
     const int display_index = wxDisplay::GetFromPoint(wxGetMousePosition());
     const wxDisplay display(display_index == wxNOT_FOUND ? 0U : static_cast<unsigned>(display_index));
     const auto area = display.GetClientArea();
-    wxSize initial(1080, 720);
+    wxSize initial(preferences_.window_width, preferences_.window_height);
     if (area.width < initial.x || area.height < initial.y)
         initial = wxSize(std::max(1, area.width * 85 / 100),
                          std::max(1, area.height * 85 / 100));
@@ -361,6 +410,7 @@ void MainFrame::update_buttons()
 
 void MainFrame::invalidate()
 {
+    profile_label_->SetLabel("Calibration: current settings (save to keep)");
     ++revision_;
     worker_.request_stop();
     completed_.reset();
@@ -380,12 +430,13 @@ void MainFrame::set_settings(const lean::Settings& s)
         s.y.minimum, s.y.maximum, s.y.offset_min, s.y.offset_max, s.source_up, s.drawing_z_max,
         s.override_up.value_or(2), s.override_down.value_or(-11.5),
         s.minimum_z.value_or(-15), s.maximum_z.value_or(5)};
-    for (std::size_t i = 0; i < field_count; ++i) fields_[i]->ChangeValue(text(lean::number(values[i])));
+    for (std::size_t i = 0; i < field_count; ++i) fields_[i]->ChangeValue(text(lean::profiles::decimal(values[i])));
     up_enabled_->SetValue(s.override_up.has_value());
     down_enabled_->SetValue(s.override_down.has_value());
     minimum_enabled_->SetValue(s.minimum_z.has_value());
     maximum_enabled_->SetValue(s.maximum_z.has_value());
     assumptions_->SetValue(s.assume_mm_absolute);
+    skip_lifts_->SetValue(s.skip_redundant_lifts);
     frequency_->SetSelection(s.frequency == lean::Frequency::continuous ? 0 : 1);
     invalidate();
 }
@@ -400,7 +451,7 @@ lean::Settings MainFrame::read_settings() const
         if (!string.empty() && string[0] == '+') ++begin;
         double result{};
         const auto converted = std::from_chars(begin, string.data() + string.size(),
-                                               result, std::chars_format::fixed);
+                                               result, std::chars_format::general);
         if (converted.ec != std::errc{} || converted.ptr != string.data() + string.size() ||
             !std::isfinite(result)) {
             fields_[field]->SetFocus();
@@ -420,6 +471,7 @@ lean::Settings MainFrame::read_settings() const
     if (maximum_enabled_->GetValue()) s.maximum_z = numeric(max_z);
     s.frequency = frequency_->GetSelection() == 0 ? lean::Frequency::continuous : lean::Frequency::pen_down;
     s.assume_mm_absolute = assumptions_->GetValue();
+    s.skip_redundant_lifts = skip_lifts_->GetValue();
     return s;
 }
 
@@ -446,6 +498,59 @@ void MainFrame::open_file()
         Layout();
     } catch (const std::exception& error) {
         wxMessageBox(text(error.what()), "Open failed", wxOK | wxICON_ERROR, this);
+    }
+}
+
+void MainFrame::load_profile()
+{
+    wxFileDialog dialog(this, "Load calibration profile", "", "", "Calibration profiles (*.json)|*.json", wxFD_OPEN | wxFD_FILE_MUST_EXIST);
+    if (dialog.ShowModal() != wxID_OK) return;
+    try {
+        const auto profile = lean::profiles::parse(lean::profiles::read(path_from_wx(dialog.GetPath())));
+        set_settings(profile.settings); // Apply only after complete validation.
+        profile_label_->SetLabel("Loaded: " + text(profile.name));
+        SetStatusText("Calibration loaded. Calculate again before exporting.");
+    } catch (const std::exception& error) { wxMessageBox(text(error.what()), "Profile not loaded", wxOK | wxICON_ERROR, this); }
+}
+
+void MainFrame::save_profile()
+{
+    try {
+        const auto settings = read_settings(); lean::validate_settings(settings);
+        wxFileDialog dialog(this, "Save calibration profile", "", "calibration.gc-profile.json", "Calibration profiles (*.json)|*.json", wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+        if (dialog.ShowModal() != wxID_OK) return;
+        const auto path = path_from_wx(dialog.GetPath());
+        if (path.extension() != ".json") throw std::runtime_error("Choose a .json filename for the calibration profile.");
+        if (!input_path_.empty() && std::filesystem::weakly_canonical(path) == std::filesystem::weakly_canonical(input_path_))
+            throw std::runtime_error("The profile cannot overwrite the input G-code.");
+        const auto name = lean::files::utf8_path(path.stem());
+        lean::profiles::save(path, lean::profiles::serialize(lean::profiles::Profile{name, settings}), true);
+        profile_label_->SetLabel("Saved: " + text(name));
+        SetStatusText("Calibration saved. Select it in Settings to make it the startup default.");
+    } catch (const std::exception& error) { wxMessageBox(text(error.what()), "Profile not saved", wxOK | wxICON_ERROR, this); }
+}
+
+void MainFrame::edit_preferences()
+{
+    SettingsDialog dialog(this, preferences_);
+    while (dialog.ShowModal() == wxID_OK) {
+        try {
+            auto candidate = dialog.preferences();
+            if (!candidate.default_profile.empty()) {
+                const auto path = std::filesystem::absolute(path_from_wx(text(candidate.default_profile)));
+                lean::profiles::parse(lean::profiles::read(path));
+                candidate.default_profile = lean::files::utf8_path(path);
+            }
+            const auto json = lean::profiles::serialize(candidate);
+            std::filesystem::create_directories(preferences_path_.parent_path());
+            lean::profiles::save(preferences_path_, json, true);
+            preferences_ = std::move(candidate);
+            sync_scroll_->SetValue(preferences_.sync_scrolling);
+            sync_code_scroll(compare_input_, true, true);
+            apply_window_size();
+            SetStatusText("Settings saved. The default calibration will load on the next launch.");
+            return;
+        } catch (const std::exception& error) { wxMessageBox(text(error.what()), "Settings not saved", wxOK | wxICON_ERROR, this); }
     }
 }
 
@@ -512,7 +617,8 @@ void MainFrame::receive(wxThreadEvent& event)
         sync_code_scroll(compare_input_, true, true);
         const std::string summary =
             std::to_string(r.replaced) + " Z words written | " + std::to_string(r.inserted) +
-            " Z words added | " + std::to_string(r.clamped) + " clamped\nDrawing Z: " +
+            " Z words added | " + std::to_string(r.clamped) + " clamped | " +
+            std::to_string(r.skipped_lifts.size()) + " pen lifts skipped\nDrawing Z: " +
             lean::number(*r.drawing_min) + " to " + lean::number(*r.drawing_max) + " mm";
         summary_->SetLabel(text(summary));
         notebook_->SetSelection(0);

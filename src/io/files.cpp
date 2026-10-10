@@ -15,17 +15,17 @@ namespace lean::files {
 namespace fs = std::filesystem;
 namespace {
 // Only this small adapter needs platform-specific file-publication semantics.
-void publish_new(const fs::path& temporary, const fs::path& destination)
+void publish_new(const fs::path& temporary, const fs::path& destination, bool replace = false)
 {
 #ifdef _WIN32
     // Omitting MOVEFILE_REPLACE_EXISTING makes an existing destination an error.
-    if (!MoveFileExW(temporary.c_str(), destination.c_str(), MOVEFILE_WRITE_THROUGH))
+    if (!MoveFileExW(temporary.c_str(), destination.c_str(), MOVEFILE_WRITE_THROUGH | (replace ? MOVEFILE_REPLACE_EXISTING : 0)))
         throw std::system_error(static_cast<int>(GetLastError()), std::system_category(),
                                 "Cannot publish " + utf8_path(destination));
 #else
     // Same-directory hard-link publication also refuses existing destinations.
-    fs::create_hard_link(temporary, destination);
-    fs::remove(temporary);
+    if (replace) fs::rename(temporary, destination);
+    else { fs::create_hard_link(temporary, destination); fs::remove(temporary); }
 #endif
 }
 
@@ -83,6 +83,14 @@ Source load(const fs::path& path)
         file.peek() != std::char_traits<char>::eof())
         throw std::runtime_error("Input changed while reading, or could not be read completely.");
     return decode(bytes, utf8_path(path));
+}
+
+void save_document(const fs::path& path, std::string_view text, bool replace)
+{
+    const auto destination = fs::absolute(path);
+    Staging staging(destination.parent_path());
+    write_complete(staging.directory / "output", text);
+    publish_new(staging.directory / "output", destination, replace);
 }
 
 void export_new(const fs::path& input, const fs::path& output,

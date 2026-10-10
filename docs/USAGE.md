@@ -1,7 +1,7 @@
 # Using the plane-compensation build
 
 This development build processes one file locally. It does not connect to a
-controller or move a machine. Grid editing, saved calibration, subdivisions,
+controller or move a machine. Grid editing, subdivisions,
 outside-area policies, feed overrides, and pen-up clearance are future work.
 
 ## First run with the reference drawing
@@ -60,8 +60,54 @@ is moved inward before serialization so rounding cannot write beyond it.
 Requested and written values remain visible. Near a rounding tie, C++ output
 can differ from the old JavaScript reference by 0.0001 mm; the tests separately
 check that each unclamped result is within half a quantum of its requested Z.
-Original XY words, feeds, comments, and line endings retain their source text.
+Original XY words, feeds, comments, and line endings retain their source text,
+except redundant motion words omitted by the optional optimization below.
 Old duration/count comments remain source metadata, not recalculated estimates.
+
+## Saved calibration and app settings
+
+Use **Save profile...** to save the current calibration as a named `.json` file,
+and **Load profile...** to apply one. Profiles store the rectangle, offsets,
+source heights, optional overrides/limits, correction mode, import assumptions,
+and pen-lift optimization toggle. Numeric precision is preserved. Invalid or
+unsupported profiles are rejected before changing the current settings.
+Loading a valid profile invalidates the previous result; calculate again.
+Profile files use a versioned, flat JSON schema and are limited to 64 KiB.
+
+Open **Settings...** in the toolbar or Job menu for window width/height,
+default Diff scroll synchronization, and a startup calibration profile. Save
+a profile first, then Browse to it to make it the default. Clear the path to
+start with neutral settings. Selecting a startup profile does not replace the
+current job's calibration; use Load profile for that. Window size and sync
+preferences apply immediately and on later launches.
+
+App preferences are stored in `%LOCALAPPDATA%\GCLeanCorrection\preferences.json`.
+Profiles live wherever you save them. Writes are staged before replacing an
+existing file. Missing or invalid startup profiles are reported in Messages,
+with neutral settings used instead. Edits to calibration are saved only through
+Save profile, not automatically.
+
+## Skip redundant pen lifts
+
+**Skip redundant pen lifts** starts off and is saved with the calibration.
+When enabled, consecutive strokes at exactly the same resolved XY can continue
+without lifting. There must be no intervening XY travel, dwell/pause, spindle
+command, or other operation. Returning to the same point after travelling
+elsewhere does not qualify. Omitted/modal coordinates are resolved before
+comparison; near-but-different points are not joined.
+
+Lift and same-coordinate travel axis words are omitted. The lowering axis word
+is also omitted if the corrected height is already held; otherwise the required
+depth adjustment remains. Feed/motion-mode words, comments, and text-line
+positions remain, so no G-code renumbering or diff alignment is needed.
+An original comment such as `(Pen up)` can remain on a line whose motion was
+omitted; comments still describe the original file.
+
+The summary counts skipped lift cycles. Changes marks omitted motion with the
+actual held Z, and Diff shows the removed words. The JSON report includes cycle
+boundaries, omitted-line records, and separate omitted-move counts. These are
+not counted as written/inserted Z words. Turning the toggle off restores normal
+correction; every calculation still starts from the original.
 
 ## Supported file profile
 
@@ -127,9 +173,10 @@ The separate Input and Output tabs are not linked by this toggle.
 **Messages** appears only at bottom left, below the settings, with a draggable
 horizontal divider. Settings scroll independently on smaller windows.
 Ctrl+O opens, F5 calculates, and Ctrl+S exports. The left/right divider and
-result columns can be resized. Settings are not yet saved between runs.
+result columns can be resized. Save calibration explicitly as a profile and
+choose a startup profile in Settings to reuse it between runs.
 
-The initial outer window size is 1080x720 pixels. If either dimension exceeds
+The default outer size is 1080x720 pixels, editable in Settings. If either dimension exceeds
 the usable area of the display under the pointer, the window starts at 85% of
 that area's width and height, centered there. The usable area excludes the
 taskbar; the minimum size also adapts so it cannot defeat this fallback.

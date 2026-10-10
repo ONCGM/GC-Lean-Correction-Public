@@ -19,40 +19,44 @@ what the current build actually supports.
 - [x] Confirm the running GUI layout and populated gutters/diff from the owner's screenshot.
 - [x] Set the default outer window size to 1080x720 pixels; if either dimension
       exceeds the display work area, use 85% of both work-area dimensions.
-- [ ] Confirm the new startup size and smaller-display/resizing behavior visually.
+- [x] Owner accepted the layout/window-size slice for now; exhaustive small-display testing is deferred.
 - [x] Add a default-on Sync scrolling toggle for all three Diff panes, with
       file-line alignment and horizontal synchronization.
-- [ ] Verify mouse-wheel/scrollbar synchronization and toggle-off behavior in the GUI.
+- [x] Owner accepted the scroll-sync slice for now.
 
-Debug build and all 3 CTest checks passed. The owner reports manual launch
+The original layout Debug build and all 3 CTest checks passed. The owner reports manual launch
 works; the assistant launch did not display a window. The owner's screenshot
 confirms the three code columns, line numbers, diff colors, retained tabs, and
-bottom-left Messages. Release is not rebuilt.
+bottom-left Messages. The subsequent profiles/optimization slice rebuilt
+Debug and Release successfully, with all 4 CTest checks passing.
 
 These layout changes take priority over the suggested sequence below.
 
 ## 1. Add the brush test to automated regression tests
 
 - [x] Exercise the cube-shade fixture with its saved settings (preview_contract).
-- [ ] Check output, correction counts, Z range, and preservation of the original.
-- [ ] Keep the physically tested X maximum offset of -4 mm as the reference.
+- [x] Owner accepted fixture coverage as sufficient, with minor physical testing on their side.
+- [x] Keep the physically tested X maximum offset of -4 mm as the reference.
       Record any later successful -4.25/-4.5 calibration separately; those
       candidate values are not yet verified.
 
 ## 2. Save and load calibration profiles
 
-- [ ] Add named profiles for pens, workpieces, and work areas.
-- [ ] Store rectangle, plane offsets, source heights, overrides, limits, and
+- [x] Add named profiles for pens, workpieces, and work areas.
+- [x] Store rectangle, plane offsets, source heights, overrides, limits, and
       correction mode.
-- [ ] Use versioned JSON and validate loaded settings.
+- [x] Use versioned JSON and validate loaded settings.
+- [x] Add Settings for window size, startup calibration, and default Diff synchronization.
+- [ ] Owner GUI check: save/load a profile and restart with the selected default.
 
 ## 3. Add the redundant pen-lift toggle
 
-- [ ] Skip redundant lift/lower cycles between consecutive strokes meeting at
+- [x] Skip redundant lift/lower cycles between consecutive strokes meeting at
       the same resolved XY, with no intervening XY movement.
-- [ ] Preserve necessary depth changes, feed settings, comments, and pauses.
-- [ ] Report skipped cycles and maintain source/output line mapping.
-- [ ] Verify toggle-off behavior. Proposed default: off.
+- [x] Preserve necessary depth changes, feed settings, comments, and pauses.
+- [x] Report skipped cycles and maintain source/output line mapping.
+- [x] Verify toggle-off behavior in compiled tests. Default: off.
+- [ ] Owner GUI/physical check of the optional optimization.
 
 See the detailed behavior and acceptance examples in ROADMAP.md. Do not reorder
 strokes, bridge gaps, or optimize an excursion merely because it returns to
@@ -154,8 +158,7 @@ These are not required implementation steps for the current slice.
 
 ## Recommended next slice
 
-Complete the authorized immediate layout changes first. Saved calibration
-profiles then remain the recommended next implementation slice,
-with the new fixture integration as useful accompanying work. Prepare the
-concrete slice for review before implementation. Keep Git local; no push is
-authorized.
+The owner accepted layout/fixture work and authorized profiles/settings followed
+by pen-lift optimization; both are implemented. The editable grid is next, but
+explicitly deferred until after this slice. Prepare it for review before
+implementation. Keep Git local; no push is authorized.

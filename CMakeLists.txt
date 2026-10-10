@@ -34,9 +34,10 @@ add_library(gc_lean_core
     src/core/parser.cpp
     src/core/correction.cpp
     src/core/report.cpp
+    src/core/optimization.cpp
 )
 target_include_directories(gc_lean_core PUBLIC src)
-add_library(gc_lean_files src/io/files.cpp)
+add_library(gc_lean_files src/io/files.cpp src/io/profiles.cpp)
 target_link_libraries(gc_lean_files PUBLIC gc_lean_core)
 add_library(gc_lean_preview src/desktop/preview.cpp)
 target_include_directories(gc_lean_preview PUBLIC src)
@@ -59,12 +60,16 @@ if(BUILD_TESTING)
     target_link_libraries(gc_lean_preview_tests PRIVATE gc_lean_preview gc_lean_files)
     add_test(NAME preview_contract COMMAND gc_lean_preview_tests "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
     set_tests_properties(preview_contract PROPERTIES TIMEOUT 20)
+    add_executable(gc_lean_profile_tests tests/profile_tests.cpp)
+    target_link_libraries(gc_lean_profile_tests PRIVATE gc_lean_files)
+    add_test(NAME profile_contract COMMAND gc_lean_profile_tests "${CMAKE_CURRENT_BINARY_DIR}/test-artifacts")
+    set_tests_properties(profile_contract PROPERTIES TIMEOUT 20)
 endif()
 
 if(GC_LEAN_BUILD_DESKTOP)
     # MODULE uses CMake's FindwxWidgets, including for the prebuilt MSVC package.
     find_package(wxWidgets 3.3.3 MODULE REQUIRED COMPONENTS core base stc)
-    add_executable(gc_lean_desktop WIN32 src/desktop/main.cpp src/desktop/main_frame.cpp src/desktop/code_view.cpp)
+    add_executable(gc_lean_desktop WIN32 src/desktop/main.cpp src/desktop/main_frame.cpp src/desktop/code_view.cpp src/desktop/settings_dialog.cpp)
     target_link_libraries(gc_lean_desktop PRIVATE wxWidgets::wxWidgets gc_lean_files gc_lean_preview)
     set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT gc_lean_desktop)
 
@@ -104,7 +109,7 @@ if(GC_LEAN_ENABLE_ASAN)
     find_file(GC_LEAN_ASAN_RUNTIME
         NAMES "clang_rt.asan_dynamic-${_asan_arch}.dll"
         PATHS "${_compiler_dir}" NO_DEFAULT_PATH REQUIRED)
-    foreach(_target gc_lean_setup gc_lean_tests gc_lean_preview_tests gc_lean_desktop)
+    foreach(_target gc_lean_setup gc_lean_tests gc_lean_preview_tests gc_lean_profile_tests gc_lean_desktop)
         if(TARGET ${_target})
             add_custom_command(TARGET ${_target} POST_BUILD
                 COMMAND ${CMAKE_COMMAND} -E copy_if_different

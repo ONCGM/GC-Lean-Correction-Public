@@ -1,5 +1,6 @@
 #include "correction.h"
 #include "parser.h"
+#include "optimization.h"
 
 #include <algorithm>
 #include <charconv>
@@ -14,7 +15,7 @@ void valid_number(double value, const char* label)
         throw detail::Failure(0, std::string(label) + " must be finite and within +/-1e9.");
 }
 
-void validate_settings(const Settings& s)
+void validate_settings_impl(const Settings& s)
 {
     for (const auto& axis : {s.x, s.y}) {
         valid_number(axis.minimum, "Area minimum");
@@ -91,6 +92,8 @@ Settings example_settings()
     s.minimum_z = -15;
     return s;
 }
+
+void validate_settings(const Settings& settings) { validate_settings_impl(settings); }
 
 double plane_offset(double x, double y, const Settings& s)
 {
@@ -194,6 +197,7 @@ Result calculate(const Source& source, const Settings& settings, std::stop_token
         }
         if (!result.drawing_min)
             throw detail::Failure(0, "No drawing moves match the source pen-height profile.");
+        detail::optimize_lifts(program, settings, result, stop);
         if (result.clamped)
             result.diagnostics.push_back({0, false, std::to_string(result.clamped) +
                 " endpoints were clamped. Review their source/output lines in Changes before exporting."});
@@ -217,6 +221,7 @@ void validate_output(const Source& source, const Result& result, std::stop_token
 {
     const auto input = detail::parse(source.text, true, stop);
     const auto output = detail::parse(result.output, true, stop);
+    const auto allowed_omissions = detail::permitted_omissions(input, result, stop);
     if (input.lines.size() != output.lines.size())
         throw std::runtime_error("Output validation failed: text-line mapping changed.");
     std::size_t change_index = 0;
@@ -233,14 +238,24 @@ void validate_output(const Source& source, const Result& result, std::stop_token
             const auto& change = result.changes[change_index++];
             if (change.output_line != i + 1 || !std::isfinite(change.written_z))
                 throw std::runtime_error("Output validation failed: invalid report mapping.");
-            const auto* word = detail::find_word(before, 'Z');
-            const auto z_word = "Z" + number(change.written_z);
-            if (word) expected.replace(word->begin, word->end - word->begin, z_word);
-            else expected.insert(before.insert_at, " " + z_word);
-            expected_z = change.written_z;
+            if (change.omitted) {
+                if (!allowed_omissions[i] || !expected_z || change.written_z != *expected_z)
+                    throw std::runtime_error("Output validation failed: invalid omitted motion.");
+                expected = detail::without_axes(before);
+            } else {
+                if (allowed_omissions[i]) throw std::runtime_error("Output validation failed: missing omitted motion.");
+                const auto* word = detail::find_word(before, 'Z');
+                const auto z_word = "Z" + number(change.written_z);
+                if (word) expected.replace(word->begin, word->end - word->begin, z_word);
+                else expected.insert(before.insert_at, " " + z_word);
+                expected_z = change.written_z;
+            }
         } else if (before.has_z) {
+            if (allowed_omissions[i]) throw std::runtime_error("Output validation failed: missing skipped-line report.");
             expected_z = before.z;
         }
+        if (allowed_omissions[i] && (after.has_x || after.has_y || after.has_z))
+            throw std::runtime_error("Output validation failed: omitted axis remains.");
         if (expected != after.text || after.z != expected_z)
             throw std::runtime_error("Output validation failed: unexpected text or emitted Z.");
     }

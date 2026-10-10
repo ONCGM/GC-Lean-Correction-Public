@@ -1,5 +1,28 @@
 # Session handoff — 10 October 2026
 
+## Current follow-up: profiles, app settings, and pen-lift optimization
+
+After commit `ed5e97a` (Diff check added), the owner accepted the layout and
+fixture work for now, authorized saved profiles/Settings immediately, then
+redundant pen lifts, and deferred the grid until after those. Both features
+are implemented; these newer changes are not committed by the assistant.
+
+- Load/Save profile uses validated version-1 JSON with full numeric precision.
+- Settings controls window size, startup profile, and default Diff sync.
+  Preferences live in `%LOCALAPPDATA%\GCLeanCorrection\preferences.json`.
+- Skip redundant pen lifts defaults off, is saved in profiles, and preserves
+  needed Z changes, feed/mode words, comments, and line positions. Changed
+  motion words are removed only across exact same-XY, operation-free joins.
+- Cube fixture: 5 lift cycles / 15 motion commands skipped; 17 replaced Z,
+  175 inserted, no clamps, unchanged drawing range. Full details are exported.
+- Debug and Release builds and all 4 CTest checks passed, including 20 core
+  groups and profile persistence/validation tests. ASan verification is pending.
+- New profile/settings GUI interaction and physical optimized plotting remain
+  owner checks; prior screenshots verified only the earlier layout.
+
+Use the normal Release executable for the new features. See USAGE.md and
+TODO.md. Grid work has not started. Older milestone notes below are historical.
+
 The first usable plane-compensation milestone is complete. The owner committed
 it locally as **`9102710` — `First Version`**, verified with a clean working tree
 before these handoff notes. No push was performed. The owner will continue in a

@@ -40,6 +40,7 @@ struct Settings {
     std::optional<double> maximum_z;
     Frequency frequency{Frequency::continuous};
     bool assume_mm_absolute{true};
+    bool skip_redundant_lifts{false};
 };
 
 struct Diagnostic {
@@ -61,6 +62,13 @@ struct Change {
     bool clamped{};
     bool drawing{};
     std::string reason;
+    bool omitted{}; // Axis words suppressed; written_z is the held actual Z.
+};
+
+struct SkippedLift {
+    std::size_t lift_line{}, lower_line{};
+    double x{}, y{};
+    bool lower_omitted{};
 };
 
 struct Result {
@@ -73,6 +81,8 @@ struct Result {
     std::size_t inserted{};
     std::size_t replaced{};
     std::size_t clamped{};
+    std::size_t omitted{};
+    std::vector<SkippedLift> skipped_lifts;
     std::optional<double> x_min, x_max, y_min, y_max;
     std::optional<double> drawing_min, drawing_max;
     std::vector<double> source_z_levels;
@@ -80,6 +90,7 @@ struct Result {
 
 Source decode(std::string_view bytes, std::string name = {});
 Settings example_settings();
+void validate_settings(const Settings& settings);
 double plane_offset(double x, double y, const Settings& settings);
 Result calculate(const Source& source, const Settings& settings,
                  std::stop_token stop = {});

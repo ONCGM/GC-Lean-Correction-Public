@@ -6,6 +6,7 @@ class LeanCorrectionApp final : public wxApp
 public:
     bool OnInit() override
     {
+        SetAppName("GCLeanCorrection");
         // wxWidgets owns the top-level frame and its child controls.
         auto* window = new MainFrame;
         window->Show();

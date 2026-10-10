@@ -263,6 +263,33 @@ needs visual verification.
 
 ## Git and the next slice
 
+### Profiles and optimization follow-up
+
+The owner accepted the layout/fixture slice and authorized profiles/settings,
+followed by the optional pen-lift optimization. `io/profiles.cpp` reads bounded
+flat versioned JSON, validates complete profiles before application, and uses
+shortest round-trip numeric formatting. `files::save_document` stages complete
+writes and replaces only when explicitly requested. G-code export retains its
+separate never-overwrite behavior. `settings_dialog.cpp` edits app preferences;
+calibration remains an explicitly saved profile rather than an automatic snapshot.
+
+`core/optimization.cpp` scans already validated source motion, rejects any
+XY excursion or non-motion operation in a join, and removes only redundant
+axis words. It preserves text-line slots, G/F/N words, and comments, retaining
+lowering when the corrected depth differs. `validate_output` checks every
+omission against its eligible cycle and held Z before export. Reports include
+cycle ranges and an omitted flag/count, separate from written Z counts.
+
+GRBL's [motion-mode validation](https://github.com/gnea/grbl/blob/master/grbl/gcode.c#L605-L620)
+accepts G0/G1 without axis words and disables their motion execution; this
+supports retaining modal/feed words on omitted-motion lines.
+
+Debug and Release builds passed all 4 CTest checks (20 core groups plus preview
+and profile contracts). The cube test skips 5 lift cycles / 15 motion commands
+without changing drawing extrema or XY. Generated optimized JSON was also
+parsed independently in PowerShell. ASan is pending for this follow-up; new
+GUI interactions and physical optimized plotting remain owner checks.
+
 Git tracks code, example settings, and documentation. It does not track the
 installed toolchain, wxWidgets, active local presets, or build outputs.
 The repository remains local; there is no push step.
