@@ -1,3 +1,33 @@
+# Current status — grid and surface following, 10 October 2026
+
+The owner authorized the editable grid and uneven-surface following. Both are
+implemented in the working tree. Prior manual profile/startup and physical
+optimization checks are explicitly postponed. Do not use computer use or take
+screenshots; ask the owner for a screenshot only if needed. Bundle any necessary
+questions and stop for their answer. Bundle GUI checks at the end.
+
+- Grid editor: XY diagram, numeric actual/shift/Z entry, corner confirmation,
+  pinning/helpers, 2..16 dimensions, averaging/reset, 32-edit dialog undo,
+  measurement-preserving resize, and up to 2048 archived points.
+- Version-2 profiles retain plane/grid settings and archive; v1 remains readable.
+- Continuous grid follows triangle/clamp boundaries, optionally subdivides by
+  length, interpolates source depth ramps, and preserves original XY endpoints.
+- Changes, Diff/sync, reports and export use explicit source/output mapping.
+- Final Debug, Release, and AddressSanitizer builds passed all 5/5 CTest checks each. No sanitizer errors were reported. The normal Release executable includes the final fixes. GUI/physical interaction remains unverified by the assistant.
+- Synthetic GUI files are under `out/build/windows-wx/test-artifacts/grid-demo*`.
+  Owner checks are bundled in `docs/GRID-CHECKLIST.md`.
+- The attempt to commit the editor checkpoint failed on `.git/index.lock` access.
+  No lock was deleted. Work is saved but uncommitted; no push was attempted.
+- Next unimplemented feature is outside-area handling, not authorized by this
+  request. Scope remains inside the calibration rectangle with no clearance checks.
+
+Owner's latest instruction: save the status and test instructions in Markdown.
+They will test and continue after the five-hour usage reset, likely tomorrow.
+Finish only the already-running verification and documentation; do not start
+any next feature or repeat earlier postponed manual checks.
+
+All handoff sections below are historical and may describe superseded state.
+
 # Session handoff — 10 October 2026
 
 ## Current follow-up: profiles, app settings, and pen-lift optimization
@@ -187,3 +217,13 @@ scrolling suppresses immediate and deferred feedback. Mapping tests cover
 empty previews, gaps, paired rows, and preview ends. The Debug rebuild and all
 3 CTest checks passed after this change; interactive verification of
 mouse-wheel/scrollbar behavior remains pending.
+
+## Grid work in progress — 10 October 2026
+Owner authorized TODO 4 (grid editor) then TODO 5 (surface following), with no
+computer use and all owner checks bundled at the end. Earlier manual checks
+are postponed. Questions, if needed, must be bundled and work stopped for answers.
+Grid model/editor and version-2 profiles are implemented. Geometry, helpers,
+resize/archive recovery, and profile tests passed (5/5 Debug CTest checks).
+Version-1 plane profiles remain readable. Surface following and explicit
+source/output mapping are the next implementation step; do not treat this
+intermediate editor checkpoint as the finished continuous-grid build.

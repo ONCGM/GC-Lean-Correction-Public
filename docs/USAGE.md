@@ -1,8 +1,7 @@
-# Using the plane-compensation build
+# Using surface compensation
 
 This development build processes one file locally. It does not connect to a
-controller or move a machine. Grid editing, subdivisions,
-outside-area policies, feed overrides, and pen-up clearance are future work.
+controller or move a machine. Plane and linear-grid correction are available. Outside-area policies, feed overrides, and pen-up clearance are future work.
 
 ## First run with the reference drawing
 
@@ -52,8 +51,7 @@ These controls do not check pen-up clearance over the surface.
 
 **Continuous** evaluates every drawing endpoint, inserting Z if necessary.
 **Simple** changes only explicit drawing Z commands; later drawing moves hold
-that emitted height until another explicit Z command. No new segments are
-created in either mode.
+that emitted height until another explicit Z command. Plane mode creates no new segments. Continuous grid mode splits drawing moves as described below.
 
 Changed Z words use four decimal places. A limit between representable values
 is moved inward before serialization so rounding cannot write beyond it.
@@ -67,12 +65,12 @@ Old duration/count comments remain source metadata, not recalculated estimates.
 ## Saved calibration and app settings
 
 Use **Save profile...** to save the current calibration as a named `.json` file,
-and **Load profile...** to apply one. Profiles store the rectangle, offsets,
+and **Load profile...** to apply one. Profiles store both plane and grid calibrations, the rectangle, offsets,
 source heights, optional overrides/limits, correction mode, import assumptions,
 and pen-lift optimization toggle. Numeric precision is preserved. Invalid or
 unsupported profiles are rejected before changing the current settings.
 Loading a valid profile invalidates the previous result; calculate again.
-Profile files use a versioned, flat JSON schema and are limited to 64 KiB.
+Profile files use a versioned, flat JSON schema and are limited to 1 MiB. Version 2 adds grid measurements, archived points, and segmentation settings. Version-1 plane profiles remain readable; new profiles require the updated app.
 
 Open **Settings...** in the toolbar or Job menu for window width/height,
 default Diff scroll synchronization, and a startup calibration profile. Save
@@ -86,6 +84,68 @@ Profiles live wherever you save them. Writes are staged before replacing an
 existing file. Missing or invalid startup profiles are reported in Messages,
 with neutral settings used instead. Edits to calibration are saved only through
 Save profile, not automatically.
+
+## Calibration grid and uneven surfaces
+
+Select **Linear grid calibration**, then **Edit calibration grid...**. Plane
+settings and grid settings are independent and both are saved in a profile.
+A fresh grid has 2x2 points and zero offsets. Select points in the XY diagram
+or the row/column list. **Apply / confirm point** confirms the inspected point;
+editing and applying its values also confirms it. All four corners must be
+confirmed before calculation. Interior confirmation is optional.
+
+The inspector shows nominal XY, actual XY, coordinate shifts, and Z offset.
+Its reference Z is the drawing override (when enabled), otherwise the source
+drawing threshold, plus the offset; actual source depths can differ. Moving a
+measurement point changes the interpolation surface, never the drawing's XY.
+Invalid edits (crossed neighbors, overlapping or folded cells) are rejected.
+
+**Pin boundaries** defaults on: corners stay fixed, edge points stay on their
+boundary, and interior points may move without folding the grid. Unpinning
+adds gray dashed helper cells with heights extended from the corresponding
+boundary measurements. Helpers are recalculated, not saved as measurements.
+They do not enlarge the blue calibration scope; drawing outside that scope
+still blocks calculation. Re-pinning projects boundary points onto the scope
+and clears confirmation for points whose coordinates change.
+
+**Resize / recover** changes rows/columns (2..16 each). Matching nominal
+locations retain their measurements and coordinate shifts; new locations
+sample the previous surface. Removed points are archived (up to 2048) and
+recovered when their nominal locations return. Reducing detail approximates
+the old surface. A resize that would make restored geometry invalid is rejected.
+The archive is saved in the profile. **Undo grid edit** keeps the last 32 edits
+while the dialog is open. **Average neighbors** changes only the selected Z,
+using its immediate real neighbors including diagonals. Reset operations can
+be undone. **Reset to these bounds** creates a zero grid at the entered scope
+and archives the previous points; it does not rescale measurements silently.
+Click OK to apply the edited grid to the job; Cancel discards dialog changes.
+Save a profile explicitly to retain the calibration after closing the app.
+
+Continuous grid mode interpolates linearly on two triangles per cell, using
+the same lower-left to upper-right diagonal. Drawing moves split at triangle
+edges and at Z-limit crossings so an interior bump cannot be missed just
+because both original endpoints have the same height. Original XY endpoint
+words, feeds, comments, N words and line endings are retained. Generated XY
+uses decimal text that round-trips to the computed double; generated Z uses
+four decimals. Original drawing-depth ramps are interpolated along each move.
+
+**Extra subdivisions** optionally limits XY segment length (default 1 mm).
+The Z-error target defaults to 0.01 mm and has a minimum of 0.0001 mm. Linear
+triangle pieces are already exact before output rounding; the target checks
+serialized height error rather than introducing surface smoothing. Z clamps
+remain exportable and appear on every affected generated/endpoint record.
+**Simple** mode still corrects only explicit drawing Z commands and does not
+split moves. Subdivision controls apply only to continuous grid mode.
+
+For a move requiring splits, keep operations such as M3 and mode declarations
+on separate lines; the subdivided move may contain G1, XYZ, F, N and comments.
+A mixed-operation block is rejected with its source line rather than reordered.
+Pen-lift optimization remains available and is applied before subdivision.
+
+Changes and schema-2 JSON reports distinguish generated segments from endpoint
+changes, record position along the source move, and map every output line to
+its source. Diff and synchronized scrolling use that mapping. Existing plane
+G-code output is unchanged. See GRID-CHECKLIST.md for the bundled GUI checks.
 
 ## Skip redundant pen lifts
 
@@ -132,8 +192,7 @@ to the first usable plane build.
 Resource limits are 32 MiB input bytes, 250,000 text lines, 64 KiB per line,
 128 words per line, and numeric magnitudes at most 1e9. Exceeding a limit is an
 error. Each code preview shows at most 200,000 UTF-8 bytes and 10,000 rows,
-ending at complete lines (complete removed/added pairs in Diff). Export keeps
-the complete validated output. Messages/report include source XY bounds and up to
+ending at complete lines (complete removed/added pairs in Diff). Export keeps the complete validated output. Grid output is also bounded to 32 MiB and 250,000 lines; exceeding either limit blocks the calculation with a message. Messages/report include source XY bounds and up to
 100 distinct source Z levels for inspection.
 
 ## Calculation and export behavior
@@ -145,7 +204,7 @@ discarded. Source and settings remain separate from the displayed output.
 
 Changes shows source/output text-line numbers, optional N, XY, original Z,
 requested Z, written Z, and the correction/clamp reason. Source/output numbers
-are one-based; this build preserves the number of lines. Limit clamps remain
+are one-based; grid-generated moves have their own output lines and retain the original source-line reference. Limit clamps remain
 exportable and are marked in the table and JSON report.
 
 Export produces UTF-8 without BOM and preserves original line endings. It
@@ -159,8 +218,7 @@ The **Changes**, **Input**, and **Output** tabs remain available. **Diff** adds
 three side-by-side columns: original input, corrected output, and changed lines
 only. Removed input lines are red with a minus sign; added output lines are
 green with a plus sign. Every code pane has one-based file line numbers;
-Diff repeats the relevant input/output line number for each pair. This is a
-line-aligned comparison for the current pipeline, not a reordered-code diff.
+Diff repeats the relevant input/output line number for each pair. The comparison groups generated output segments with their original input line. Gutters retain actual input/output numbers; scrolling aligns by the source-line mapping.
 Code views are read-only.
 
 **Sync scrolling** in the Diff tab starts enabled. Scrolling any of its three

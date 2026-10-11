@@ -89,8 +89,8 @@ void CodeView::set_document(lean::preview::Document document)
 
 bool CodeView::show_line(std::size_t line)
 {
-    const auto found = std::lower_bound(document_.rows.begin(), document_.rows.end(), line,
-        [](const auto& row, std::size_t number) { return row.line < number; });
+    const auto found = std::find_if(document_.rows.begin(), document_.rows.end(),
+        [&](const auto& row) { return row.line == line && (!diff_ || row.kind==lean::preview::Kind::added); });
     if (found == document_.rows.end() || found->line != line) return false;
     changing_view_ = true;
     const auto index = static_cast<int>(found - document_.rows.begin());
@@ -113,7 +113,8 @@ std::size_t CodeView::first_file_line() const
     if (document_.rows.empty()) return 1;
     const auto index = static_cast<std::size_t>(std::max(0,
         editor_->DocLineFromVisible(editor_->GetFirstVisibleLine())));
-    return document_.rows[std::min(index, document_.rows.size() - 1)].line;
+    const auto& row=document_.rows[std::min(index, document_.rows.size() - 1)];
+    return row.source_line?row.source_line:row.line;
 }
 
 int CodeView::horizontal_offset() const { return editor_->GetXOffset(); }

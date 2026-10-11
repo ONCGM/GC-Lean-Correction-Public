@@ -4,6 +4,7 @@
 #include <locale>
 #include <sstream>
 #include <stdexcept>
+#include <algorithm>
 
 namespace lean {
 namespace {
@@ -39,10 +40,11 @@ std::string make_report(const Source& source, const Settings& s, const Result& r
     std::ostringstream out;
     out.imbue(std::locale::classic());
     out << std::setprecision(17) << std::boolalpha;
-    out << "{\n  \"schema_version\":1,\n  \"source\":" << quote(source.name)
+    out << "{\n  \"schema_version\":2,\n  \"source\":" << quote(source.name)
         << ",\n  \"source_encoding\":" << quote(source.encoding)
         << ",\n  \"source_bytes\":" << source.byte_count
         << ",\n  \"source_lines\":" << r.line_count
+        << ",\n  \"output_lines\":" << (r.output_sources.empty()?r.line_count:r.output_sources.size())
         << ",\n  \"output_encoding\":\"UTF-8 without BOM\",\n  \"settings\":{\n    \"x\":";
     axis(out, s.x);
     out << ",\n    \"y\":"; axis(out, s.y);
@@ -54,9 +56,16 @@ std::string make_report(const Source& source, const Settings& s, const Result& r
     out << ",\"maximum_z\":"; optional(out, s.maximum_z);
     out << ",\n    \"frequency\":" << quote(s.frequency == Frequency::continuous ? "continuous_endpoints" : "pen_down_commands")
         << ",\n    \"assume_mm_absolute\":" << s.assume_mm_absolute
-        << ",\n    \"skip_redundant_lifts\":" << s.skip_redundant_lifts << "\n  },"
+        << ",\n    \"skip_redundant_lifts\":" << s.skip_redundant_lifts
+        << ",\n    \"surface\":" << quote(s.surface==Surface::grid?"linear_grid":"plane")
+        << ",\"subdivide\":" << s.subdivide << ",\"segment_length\":" << s.segment_length << ",\"z_error\":" << s.z_error;
+    out << ",\n    \"grid\":{\"rows\":"<<s.grid.rows<<",\"columns\":"<<s.grid.columns
+        <<",\"xmin\":"<<s.grid.xmin<<",\"xmax\":"<<s.grid.xmax<<",\"ymin\":"<<s.grid.ymin<<",\"ymax\":"<<s.grid.ymax<<",\"pinned\":"<<s.grid.pinned<<",\"points\":[";
+    for(std::size_t i=0;i<s.grid.points.size();++i){if(i)out<<',';const auto&p=s.grid.points[i];out<<"{\"nominal_x\":"<<p.nominal_x<<",\"nominal_y\":"<<p.nominal_y<<",\"x\":"<<p.x<<",\"y\":"<<p.y<<",\"offset\":"<<p.z<<",\"measured\":"<<p.measured<<",\"confirmed\":"<<p.confirmed<<'}';}
+    out << "]}\n  },"
         << "\n  \"counts\":{\"replaced\":" << r.replaced << ",\"inserted\":" << r.inserted
         << ",\"clamped\":" << r.clamped << ",\"omitted_moves\":" << r.omitted
+        << ",\"generated_moves\":"<<r.generated_moves
         << ",\"skipped_pen_lifts\":" << r.skipped_lifts.size() << "},\n  \"drawing_z_min\":";
     optional(out, r.drawing_min);
     out << ",\"drawing_z_max\":"; optional(out, r.drawing_max);
@@ -78,14 +87,17 @@ std::string make_report(const Source& source, const Settings& s, const Result& r
             << ",\"message\":" << quote(d.message) << '}';
     }
     out << "\n  ],\n  \"skipped_pen_lifts\":[";
+    const auto mapped=[&](std::size_t source_line){return r.output_sources.empty()?source_line:static_cast<std::size_t>(std::upper_bound(r.output_sources.begin(),r.output_sources.end(),source_line)-r.output_sources.begin());};
     for (std::size_t i = 0; i < r.skipped_lifts.size(); ++i) {
         const auto& cycle = r.skipped_lifts[i];
         if (i) out << ',';
         out << "\n    {\"source_lift_line\":" << cycle.lift_line << ",\"source_lower_line\":" << cycle.lower_line
-            << ",\"output_lift_line\":" << cycle.lift_line << ",\"output_lower_line\":" << cycle.lower_line
+            << ",\"output_lift_line\":" << mapped(cycle.lift_line) << ",\"output_lower_line\":" << mapped(cycle.lower_line)
             << ",\"x\":" << cycle.x << ",\"y\":" << cycle.y << ",\"lowering_omitted\":" << cycle.lower_omitted << '}';
     }
-    out << "\n  ],\n  \"changes\":[";
+    out << "\n  ],\n  \"output_source_lines\":[";
+    for(std::size_t i=0;i<r.output_sources.size();++i){if(i)out<<',';out<<r.output_sources[i];}
+    out << "],\n  \"changes\":[";
     for (std::size_t i = 0; i < r.changes.size(); ++i) {
         const auto& c = r.changes[i];
         if (i) out << ',';
@@ -97,7 +109,7 @@ std::string make_report(const Source& source, const Settings& s, const Result& r
         out << ",\"original_z\":" << c.original_z << ",\"requested_z\":" << c.requested_z
             << ",\"written_z\":" << c.written_z << ",\"inserted\":" << c.inserted
             << ",\"clamped\":" << c.clamped << ",\"drawing\":" << c.drawing
-            << ",\"omitted\":" << c.omitted << ",\"reason\":" << quote(c.reason) << '}';
+            << ",\"omitted\":" << c.omitted << ",\"generated\":"<<c.generated<<",\"move_fraction\":"<<c.fraction<<",\"reason\":" << quote(c.reason) << '}';
     }
     return out.str() + "\n  ]\n}\n";
 }

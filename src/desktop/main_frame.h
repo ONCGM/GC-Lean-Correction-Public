@@ -40,6 +40,10 @@ private:
     wxCheckBox *up_enabled_{}, *down_enabled_{}, *minimum_enabled_{},
                *maximum_enabled_{}, *assumptions_{}, *skip_lifts_{};
     wxChoice* frequency_{};
+    wxChoice* surface_{};
+    lean::Grid grid_{lean::make_grid()};
+    bool subdivide_{};
+    double segment_length_{1}, z_error_{0.01};
     wxCheckBox* sync_scroll_{};
     wxButton *open_{}, *calculate_{}, *cancel_{}, *export_{};
     wxStaticText *path_label_{}, *summary_{}, *profile_label_{};

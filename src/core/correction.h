@@ -1,5 +1,6 @@
 #pragma once
 
+#include "grid.h"
 #include <cstddef>
 #include <optional>
 #include <stop_token>
@@ -29,7 +30,14 @@ struct Axis {
     double offset_max{};
 };
 
+enum class Surface { plane, grid };
+
 struct Settings {
+    Surface surface{Surface::plane};
+    Grid grid{make_grid()};
+    bool subdivide{false};
+    double segment_length{1};
+    double z_error{0.01};
     Axis x;
     Axis y{0, 250, 0, 0};
     double source_up{2};
@@ -63,6 +71,8 @@ struct Change {
     bool drawing{};
     std::string reason;
     bool omitted{}; // Axis words suppressed; written_z is the held actual Z.
+    bool generated{};
+    double fraction{}; // Position along the original XY move for generated points.
 };
 
 struct SkippedLift {
@@ -86,6 +96,8 @@ struct Result {
     std::optional<double> x_min, x_max, y_min, y_max;
     std::optional<double> drawing_min, drawing_max;
     std::vector<double> source_z_levels;
+    std::vector<std::size_t> output_sources; // One source line per emitted line; empty means identity.
+    std::size_t generated_moves{};
 };
 
 Source decode(std::string_view bytes, std::string name = {});

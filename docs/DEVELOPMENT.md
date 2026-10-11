@@ -6,6 +6,35 @@ The console setup check and correction tests are separate executables.
 No executable connects to a plotter. See [USAGE.md](USAGE.md) for the supported
 file profile and the reference workflow.
 
+## Grid editor and surface-following slice — 10 October 2026
+
+Final verification: Debug, Release, and AddressSanitizer each built successfully
+and passed all 5/5 CTest checks. Exported demo JSON was also parsed independently
+with PowerShell. No sanitizer errors were reported. Owner GUI checks are pending.
+
+- `src/core/grid.*`: bounded 2..16-row/column grids, topology validation,
+  deterministic triangulation, derived helper cells, resize archives and averaging.
+- `src/desktop/grid_dialog.*`: XY diagram and point inspector, corner confirmation,
+  bounds, pinning, resize, reset, and 32-step dialog-local undo. No computer-use
+  tools or screenshots were used; owner interaction checks remain pending.
+- `src/core/subdivision.*`: continuous-grid triangle/clamp crossings, optional
+  maximum XY segment length, original-depth interpolation, explicit source mapping,
+  resource limits and independent generated-path replay validation.
+- `profiles.cpp`: schema-2 flat JSON profiles (1 MiB), both surface definitions,
+  archived points and segmentation controls; reads schema-1 plane profiles.
+- `preview.*` / `code_view.cpp`: distinct display line numbers and source anchors
+  keep Diff and scroll synchronization usable when output has additional lines.
+- `tests/grid_tests.cpp`: geometry, corner gates, shifted/helper points, resize
+  recovery, persistence, bump following, clamps, ramps, cancellation, output limits,
+  tamper rejection, cube optimization compatibility, mapped previews and export.
+
+The grid test also writes a small synthetic source/profile/output/report in the
+build's `test-artifacts` directory for the owner's bundled GUI check. See
+GRID-CHECKLIST.md. Existing plane fixture G-code remains unchanged. Continuous
+linear-grid mode always splits at triangle boundaries; extra subdivisions limit
+XY length, and Z-error checks account for serialization. No smooth fitting,
+outside-area policy, clearance protection, or machine communication was added.
+
 ## Files to read in order
 
 1. `src/setup/main.cpp`: a program with an ordinary `main()`.

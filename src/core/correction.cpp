@@ -1,6 +1,7 @@
 #include "correction.h"
 #include "parser.h"
 #include "optimization.h"
+#include "subdivision.h"
 
 #include <algorithm>
 #include <charconv>
@@ -17,6 +18,9 @@ void valid_number(double value, const char* label)
 
 void validate_settings_impl(const Settings& s)
 {
+    validate_grid(s.grid);
+    if(!std::isfinite(s.segment_length)||s.segment_length<0.000001||s.segment_length>1e9||!std::isfinite(s.z_error)||s.z_error<0.0001||s.z_error>1e9)
+        throw detail::Failure(0,"Subdivision length must be 0.000001..1e9 mm and Z error 0.0001..1e9 mm.");
     for (const auto& axis : {s.x, s.y}) {
         valid_number(axis.minimum, "Area minimum");
         valid_number(axis.maximum, "Area maximum");
@@ -40,6 +44,7 @@ void validate_settings_impl(const Settings& s)
 
 bool inside(double x, double y, const Settings& s)
 {
+    if(s.surface==Surface::grid) return x>=s.grid.xmin && x<=s.grid.xmax && y>=s.grid.ymin && y<=s.grid.ymax;
     return x >= s.x.minimum && x <= s.x.maximum &&
            y >= s.y.minimum && y <= s.y.maximum;
 }
@@ -109,6 +114,9 @@ Result calculate(const Source& source, const Settings& settings, std::stop_token
     try {
         detail::check_cancel(stop);
         validate_settings(settings);
+        if(settings.surface==Surface::grid && !corners_confirmed(settings.grid))
+            throw detail::Failure(0,"Inspect and confirm all four grid corners before calculating.");
+        const auto mesh=settings.surface==Surface::grid?grid_triangles(settings.grid):std::vector<Triangle>{};
         const auto program = detail::parse(source.text, settings.assume_mm_absolute, stop);
         result.line_count = program.lines.size();
         if (program.assumed_mm)
@@ -163,7 +171,7 @@ Result calculate(const Source& source, const Settings& settings, std::stop_token
                     const double base = drawing ? settings.override_down.value_or(*line.z)
                                                 : *settings.override_up;
                     const double requested = base +
-                        (drawing ? plane_offset(*line.x, *line.y, settings) : 0);
+                        (drawing ? (settings.surface==Surface::grid?grid_offset(mesh,*line.x,*line.y):plane_offset(*line.x, *line.y, settings)) : 0);
                     const double written = serialized_z(requested, settings);
                     const bool clamped =
                         (settings.minimum_z && requested < *settings.minimum_z) ||
@@ -180,7 +188,7 @@ Result calculate(const Source& source, const Settings& settings, std::stop_token
                     result.changes.push_back({line_number, line_number, line.n,
                         line.x, line.y, *line.z, requested, written, !word,
                         clamped, drawing,
-                        clamped ? "Z limit clamp" : (drawing ? "Plane correction" : "Pen-up override")});
+                        clamped ? "Z limit clamp" : (drawing ? (settings.surface==Surface::grid?"Grid correction":"Plane correction") : "Pen-up override")});
                     result.inserted += word ? 0 : 1;
                     result.replaced += word ? 1 : 0;
                     result.clamped += clamped ? 1 : 0;
@@ -198,6 +206,7 @@ Result calculate(const Source& source, const Settings& settings, std::stop_token
         if (!result.drawing_min)
             throw detail::Failure(0, "No drawing moves match the source pen-height profile.");
         detail::optimize_lifts(program, settings, result, stop);
+        detail::subdivide_grid(program, settings, result, stop);
         if (result.clamped)
             result.diagnostics.push_back({0, false, std::to_string(result.clamped) +
                 " endpoints were clamped. Review their source/output lines in Changes before exporting."});
@@ -219,6 +228,7 @@ Result calculate(const Source& source, const Settings& settings, std::stop_token
 
 void validate_output(const Source& source, const Result& result, std::stop_token stop)
 {
+    if(!result.output_sources.empty()) { detail::validate_subdivided(source,result,stop); return; }
     const auto input = detail::parse(source.text, true, stop);
     const auto output = detail::parse(result.output, true, stop);
     const auto allowed_omissions = detail::permitted_omissions(input, result, stop);

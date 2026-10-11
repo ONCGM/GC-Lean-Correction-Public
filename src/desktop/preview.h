@@ -13,6 +13,7 @@ enum class Kind { context, removed, added };
 struct Row {
     std::size_t line; // One-based input/output line, not the diff display row.
     Kind kind;
+    std::size_t source_line{}; // Alignment anchor; zero means the displayed line.
 };
 struct Document {
     std::string text;
@@ -24,6 +25,8 @@ Document code(std::string_view input, std::size_t budget = byte_limit);
 // positional comparison, not a general edit-distance diff for reordered code.
 Document diff(std::string_view input, std::string_view output,
               std::size_t budget = byte_limit);
+Document mapped_code(std::string_view output,const std::vector<std::size_t>& sources,std::size_t budget=byte_limit);
+Document mapped_diff(std::string_view input,std::string_view output,const std::vector<std::size_t>& sources,std::size_t budget=byte_limit);
 // First row at/after this file line; beyond the preview, use the last line's
 // first row. Removed/added pairs therefore anchor at the removed row.
 std::optional<std::size_t> row_for_line(const Document& document, std::size_t line);

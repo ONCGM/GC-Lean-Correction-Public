@@ -47,7 +47,7 @@ These layout changes take priority over the suggested sequence below.
       correction mode.
 - [x] Use versioned JSON and validate loaded settings.
 - [x] Add Settings for window size, startup calibration, and default Diff synchronization.
-- [ ] Owner GUI check: save/load a profile and restart with the selected default.
+- [ ] Postponed by owner: save/load a profile and restart with the selected default.
 
 ## 3. Add the redundant pen-lift toggle
 
@@ -56,7 +56,7 @@ These layout changes take priority over the suggested sequence below.
 - [x] Preserve necessary depth changes, feed settings, comments, and pauses.
 - [x] Report skipped cycles and maintain source/output line mapping.
 - [x] Verify toggle-off behavior in compiled tests. Default: off.
-- [ ] Owner GUI/physical check of the optional optimization.
+- [ ] Postponed by owner: GUI/physical check of the optional optimization.
 
 See the detailed behavior and acceptance examples in ROADMAP.md. Do not reorder
 strokes, bridge gaps, or optimize an excursion merely because it returns to
@@ -64,21 +64,24 @@ the starting coordinate.
 
 ## 4. Build the editable calibration grid
 
-- [ ] Start with a 2x2 grid and four corner confirmations.
-- [ ] Edit measurement coordinates and Z offsets.
-- [ ] Add boundary pinning, derived helper regions for unpinned boundaries,
+- [x] Start with a 2x2 grid and four corner confirmations.
+- [x] Edit measurement coordinates and Z offsets.
+- [x] Add boundary pinning, derived helper regions for unpinned boundaries,
       neighbor averaging, reset, and undo.
-- [ ] Prevent overlapping points or inverted cells.
-- [ ] Preserve measurements when resizing and keep removed measurements
+- [x] Prevent overlapping points or inverted cells.
+- [x] Preserve measurements when resizing and keep removed measurements
       recoverable; report approximation when reducing grid detail.
-- [ ] Save and reload the complete grid.
+- [x] Save and reload the complete grid.
 
 ## 5. Follow uneven surfaces
 
-- [ ] Add local linear interpolation between grid measurements.
-- [ ] Split drawing moves at grid boundaries.
-- [ ] Offer optional subdivisions with editable segment-length/error limits.
-- [ ] Preserve original XY geometry and endpoints.
+- [x] Add local linear interpolation between grid measurements.
+- [x] Split drawing moves at grid boundaries.
+- [x] Offer optional subdivisions with editable segment-length/error limits.
+- [x] Preserve original XY geometry and endpoints.
+
+Implementation includes automated geometry, persistence, mapping, and export checks.
+Owner GUI checks are bundled in GRID-CHECKLIST.md and remain pending.
 
 ## 6. Handle drawing outside the calibrated area
 
@@ -156,9 +159,10 @@ These are not required implementation steps for the current slice.
       separate future authorization; no machine communication is currently authorized.
 - [ ] Consider other operating systems or public-distribution features if requested.
 
-## Recommended next slice
+## Current continuation
 
-The owner accepted layout/fixture work and authorized profiles/settings followed
-by pen-lift optimization; both are implemented. The editable grid is next, but
-explicitly deferred until after this slice. Prepare it for review before
-implementation. Keep Git local; no push is authorized.
+The owner authorized the grid editor and uneven-surface correction. Both are
+implemented; final build checks and owner GUI verification are recorded in
+HANDOFF.md and GRID-CHECKLIST.md. Earlier profile/startup and physical optimization
+checks are postponed. Outside-area policies are the next unimplemented feature;
+they have not been authorized in this slice. Keep Git local; no push.

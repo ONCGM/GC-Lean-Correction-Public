@@ -45,7 +45,7 @@ Suggested hand-coding slices: byte decoding; word lexer; modal position replay; 
 ## Stage 2: editable grid and saved calibration
 
 Named plane profiles and app preferences are now implemented as a separate
-follow-up. The editable grid and its persistence remain future work.
+follow-up. The editable grid, archive persistence, local linear interpolation, and path splitting are now implemented (10 October 2026). Owner GUI verification is pending.
 
 Build the main grid view and point inspector. Add regular row/column counts, nominal coordinates plus per-point shifts, pin toggles, corner confirmation, neighbor averaging, reset/undo, local linear interpolation, and JSON save/load.
 
@@ -70,7 +70,7 @@ Proposed initial subdivision controls are maximum length 1 mm and Z approximatio
 
 Acceptance checks:
 
-- A long line crossing an interior bump follows the surface when subdivision is on, and exhibits the documented endpoint-only behavior when it is off.
+- Continuous grid correction follows an interior bump by always splitting at triangle boundaries. Optional extra subdivisions enforce maximum XY length; Simple mode corrects explicit Z commands only.
 - Generated straight segments remain collinear with the source and end at its exact original endpoint at output precision.
 - Crossings with both endpoints outside still receive inside-only correction for the inside portion.
 - Declining extension leaves outside surface correction at zero; edge and slope extension produce their respective documented results.
@@ -196,6 +196,5 @@ owner's physically tested, unoptimized fixture.
 
 The plane pipeline, profiles/settings, and optional redundant-lift optimization
 are implemented. The owner deferred the editable grid until after this slice.
-Prepare grid work for review before implementation; these milestones do not
+The owner later authorized the grid and continuous surface-following work; broader milestones do not
 complete all planned product features.
-

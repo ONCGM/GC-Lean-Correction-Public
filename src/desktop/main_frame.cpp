@@ -1,6 +1,7 @@
 #include "main_frame.h"
 #include "code_view.h"
 #include "settings_dialog.h"
+#include "grid_dialog.h"
 #include "io/files.h"
 
 #include <wx/button.h>
@@ -138,7 +139,7 @@ MainFrame::MainFrame()
         toolbar->Add(button, 0, wxRIGHT, 8);
     toolbar->Add(new wxButton(panel, wxID_PREFERENCES, "Settings..."), 0, wxRIGHT, 8);
     toolbar->AddStretchSpacer();
-    toolbar->Add(new wxStaticText(panel, wxID_ANY, "Plane compensation | millimeters"),
+    toolbar->Add(new wxStaticText(panel, wxID_ANY, "Surface compensation | millimeters"),
                  0, wxALIGN_CENTER_VERTICAL);
     outer->Add(toolbar, 0, wxEXPAND | wxALL, 12);
     path_label_ = new wxStaticText(panel, wxID_ANY, "Open a file to begin.",
@@ -163,7 +164,19 @@ MainFrame::MainFrame()
     profile_label_->SetMinSize(wxSize(0, -1));
     left->Add(profile_label_, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 8);
 
-    auto* plane = new wxStaticBoxSizer(wxVERTICAL, settings_panel, "Plane calibration (mm)");
+    surface_=new wxChoice(settings_panel,wxID_ANY);
+    surface_->Append("Plane calibration");surface_->Append("Linear grid calibration");
+    left->Add(surface_,0,wxEXPAND|wxALL,8);
+    auto* edit_grid=new wxButton(settings_panel,wxID_ANY,"Edit calibration grid...");
+    left->Add(edit_grid,0,wxEXPAND|wxLEFT|wxRIGHT|wxBOTTOM,8);
+    surface_->Bind(wxEVT_CHOICE,[this](wxCommandEvent&){invalidate();});
+    edit_grid->Bind(wxEVT_BUTTON,[this](wxCommandEvent&){
+        try {
+            GridDialog dialog(this,read_settings());
+            if(dialog.ShowModal()==wxID_OK){grid_=dialog.grid();subdivide_=dialog.subdivide();segment_length_=dialog.segment_length();z_error_=dialog.z_error();invalidate();}
+        }catch(const std::exception&e){wxMessageBox(text(e.what()),"Calibration grid",wxOK|wxICON_ERROR,this);}
+    });
+    auto* plane = new wxStaticBoxSizer(wxVERTICAL, settings_panel, "Plane calibration (mm; independent of grid)");
     auto* grid = new wxFlexGridSizer(3, 6, 6);
     grid->AddGrowableCol(1); grid->AddGrowableCol(2);
     for (const auto* label : {"", "X", "Y"})
@@ -426,6 +439,8 @@ void MainFrame::invalidate()
 
 void MainFrame::set_settings(const lean::Settings& s)
 {
+    surface_->SetSelection(s.surface==lean::Surface::grid?1:0);
+    grid_=s.grid;subdivide_=s.subdivide;segment_length_=s.segment_length;z_error_=s.z_error;
     const double values[] = {s.x.minimum, s.x.maximum, s.x.offset_min, s.x.offset_max,
         s.y.minimum, s.y.maximum, s.y.offset_min, s.y.offset_max, s.source_up, s.drawing_z_max,
         s.override_up.value_or(2), s.override_down.value_or(-11.5),
@@ -461,6 +476,8 @@ lean::Settings MainFrame::read_settings() const
         return result;
     };
     lean::Settings s;
+    s.surface=surface_->GetSelection()==1?lean::Surface::grid:lean::Surface::plane;
+    s.grid=grid_;s.subdivide=subdivide_;s.segment_length=segment_length_;s.z_error=z_error_;
     s.x = {numeric(x_min), numeric(x_max), numeric(x_low), numeric(x_high)};
     s.y = {numeric(y_min), numeric(y_max), numeric(y_low), numeric(y_high)};
     s.source_up = numeric(source_up);
@@ -610,15 +627,15 @@ void MainFrame::receive(wxThreadEvent& event)
     messages_->ChangeValue(text(diagnostics));
     if (r.success) {
         changes_->set_result(std::shared_ptr<const lean::Result>(completed_, &completed_->result));
-        auto output = lean::preview::code(r.output);
+        auto output = lean::preview::mapped_code(r.output,r.output_sources);
         output_preview_->set_document(output);
         compare_output_->set_document(std::move(output));
-        diff_preview_->set_document(lean::preview::diff(completed_->source->text, r.output));
+        diff_preview_->set_document(lean::preview::mapped_diff(completed_->source->text, r.output,r.output_sources));
         sync_code_scroll(compare_input_, true, true);
         const std::string summary =
             std::to_string(r.replaced) + " Z words written | " + std::to_string(r.inserted) +
             " Z words added | " + std::to_string(r.clamped) + " clamped | " +
-            std::to_string(r.skipped_lifts.size()) + " pen lifts skipped\nDrawing Z: " +
+            std::to_string(r.skipped_lifts.size()) + " pen lifts skipped | " + std::to_string(r.generated_moves) + " segments added\nDrawing Z: " +
             lean::number(*r.drawing_min) + " to " + lean::number(*r.drawing_max) + " mm";
         summary_->SetLabel(text(summary));
         notebook_->SetSelection(0);

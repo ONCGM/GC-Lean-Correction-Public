@@ -9,7 +9,7 @@
 
 namespace lean::profiles {
 namespace {
-constexpr std::size_t limit = 64 * 1024;
+constexpr std::size_t limit = 1024 * 1024;
 using Value = std::variant<std::monostate, double, bool, std::string>;
 [[noreturn]] void fail(const std::string& message) { throw std::runtime_error("Settings file: " + message); }
 
@@ -88,7 +88,7 @@ class Object {
     }
 public:
     explicit Object(std::string_view json) {
-        if (json.size() > limit) fail("exceeds 64 KiB.");
+        if (json.size() > limit) fail("exceeds 1 MiB.");
         input_ = decode(json).text;
         expect('{');
         if (!accept('}')) for (;;) {
@@ -142,8 +142,8 @@ std::string decimal(double value) {
 }
 std::string serialize(const Profile& p) {
     validate_settings(p.settings); valid_name(p.name); const auto& s = p.settings;
-    std::string out = "{\n  \"schema_version\":1,\n  \"kind\":\"gc-lean-plane-profile\",\n  \"name\":" + quote(p.name);
-    const auto field = [&](const char* key, double value) { out += ",\n  " + quote(key) + ":" + decimal(value); };
+    std::string out = "{\n  \"schema_version\":2,\n  \"kind\":\"gc-lean-profile\",\n  \"name\":" + quote(p.name);
+    const auto field = [&](const std::string& key, double value) { out += ",\n  " + quote(key) + ":" + decimal(value); };
     field("x_min", s.x.minimum); field("x_max", s.x.maximum); field("x_offset_min", s.x.offset_min); field("x_offset_max", s.x.offset_max);
     field("y_min", s.y.minimum); field("y_max", s.y.maximum); field("y_offset_min", s.y.offset_min); field("y_offset_max", s.y.offset_max);
     field("source_up", s.source_up); field("drawing_z_max", s.drawing_z_max);
@@ -152,10 +152,28 @@ std::string serialize(const Profile& p) {
     out += ",\n  \"frequency\":" + quote(s.frequency == Frequency::continuous ? "continuous" : "pen_down");
     out += ",\n  \"assume_mm_absolute\":" + std::string(s.assume_mm_absolute ? "true" : "false");
     out += ",\n  \"skip_redundant_lifts\":" + std::string(s.skip_redundant_lifts ? "true" : "false");
+    out += ",\n  \"surface\":" + quote(s.surface == Surface::grid ? "grid" : "plane");
+    out += ",\n  \"subdivide\":" + std::string(s.subdivide ? "true" : "false");
+    field("segment_length", s.segment_length); field("z_error", s.z_error);
+    const auto& g=s.grid;
+    field("grid_rows",static_cast<double>(g.rows));field("grid_columns",static_cast<double>(g.columns));
+    field("grid_xmin",g.xmin);field("grid_xmax",g.xmax);field("grid_ymin",g.ymin);field("grid_ymax",g.ymax);
+    out += ",\n  \"grid_pinned\":" + std::string(g.pinned ? "true" : "false");
+    field("archive_count",static_cast<double>(g.archived.size()));
+    const auto points=[&](const std::vector<GridPoint>& points,const std::string& prefix) {
+        for(std::size_t i=0;i<points.size();++i) {
+            const auto key=prefix+std::to_string(i)+"_";const auto&p=points[i];
+            field(key+"nx",p.nominal_x);field(key+"ny",p.nominal_y);field(key+"x",p.x);field(key+"y",p.y);field(key+"z",p.z);
+            out+=",\n  "+quote(key+"measured")+":"+(p.measured?"true":"false");
+            out+=",\n  "+quote(key+"confirmed")+":"+(p.confirmed?"true":"false");
+        }
+    };
+    points(g.points,"point_");points(g.archived,"archive_");
     return out + "\n}\n";
 }
 Profile parse(std::string_view json) {
-    Object object(json); object.version("gc-lean-plane-profile"); Profile p;
+    Object object(json); const double version=object.take<double>("schema_version"); const auto kind=object.take<std::string>("kind");
+    if(!((version==1 && kind=="gc-lean-plane-profile") || (version==2 && kind=="gc-lean-profile"))) fail("unsupported schema or document kind."); Profile p;
     p.name = object.take<std::string>("name"); valid_name(p.name); auto& s = p.settings;
     s.x = {object.take<double>("x_min"), object.take<double>("x_max"), object.take<double>("x_offset_min"), object.take<double>("x_offset_max")};
     s.y = {object.take<double>("y_min"), object.take<double>("y_max"), object.take<double>("y_offset_min"), object.take<double>("y_offset_max")};
@@ -167,6 +185,27 @@ Profile parse(std::string_view json) {
     s.frequency = frequency == "continuous" ? Frequency::continuous : Frequency::pen_down;
     s.assume_mm_absolute = object.take<bool>("assume_mm_absolute");
     s.skip_redundant_lifts = object.optional_bool("skip_redundant_lifts", false);
+    if(version==2) {
+        const auto surface=object.take<std::string>("surface");
+        if(surface!="plane" && surface!="grid")fail("unknown surface.");
+        s.surface=surface=="grid"?Surface::grid:Surface::plane;
+        s.subdivide=object.take<bool>("subdivide");s.segment_length=object.take<double>("segment_length");s.z_error=object.take<double>("z_error");
+        const auto count=[&](const std::string& key,std::size_t minimum,std::size_t maximum) {
+            const double n=object.take<double>(key);if(n<static_cast<double>(minimum)||n>static_cast<double>(maximum)||std::floor(n)!=n)fail("invalid count: "+key);return static_cast<std::size_t>(n);
+        };
+        auto&g=s.grid;g.rows=count("grid_rows",2,16);g.columns=count("grid_columns",2,16);
+        g.xmin=object.take<double>("grid_xmin");g.xmax=object.take<double>("grid_xmax");g.ymin=object.take<double>("grid_ymin");g.ymax=object.take<double>("grid_ymax");g.pinned=object.take<bool>("grid_pinned");
+        const auto archived=count("archive_count",0,2048);
+        const auto points=[&](std::vector<GridPoint>& points,std::size_t n,const std::string& prefix) {
+            points.clear();points.reserve(n);
+            for(std::size_t i=0;i<n;++i) {
+                const auto key=prefix+std::to_string(i)+"_";GridPoint p;
+                p.nominal_x=object.take<double>(key+"nx");p.nominal_y=object.take<double>(key+"ny");p.x=object.take<double>(key+"x");p.y=object.take<double>(key+"y");p.z=object.take<double>(key+"z");
+                p.measured=object.take<bool>(key+"measured");p.confirmed=object.take<bool>(key+"confirmed");points.push_back(p);
+            }
+        };
+        points(g.points,g.rows*g.columns,"point_");points(g.archived,archived,"archive_");
+    } else s.grid=make_grid(2,2,s.x.minimum,s.x.maximum,s.y.minimum,s.y.maximum);
     object.finish(); validate_settings(s); return p;
 }
 std::string serialize(const Preferences& p) {
@@ -185,13 +224,13 @@ Preferences parse_preferences(std::string_view json) {
 }
 std::string read(const std::filesystem::path& path) {
     const auto size = std::filesystem::file_size(path);
-    if (size > limit) fail("exceeds 64 KiB.");
+    if (size > limit) fail("exceeds 1 MiB.");
     std::ifstream file(path, std::ios::binary); std::string bytes(static_cast<std::size_t>(size), '\0');
     if (!file.read(bytes.data(), static_cast<std::streamsize>(size)) || file.peek() != std::char_traits<char>::eof()) fail("could not read complete file.");
     return bytes;
 }
 void save(const std::filesystem::path& path, std::string_view json, bool replace) {
-    if (json.size() > limit) fail("exceeds 64 KiB.");
+    if (json.size() > limit) fail("exceeds 1 MiB.");
     files::save_document(path, json, replace);
 }
 } // namespace lean::profiles
