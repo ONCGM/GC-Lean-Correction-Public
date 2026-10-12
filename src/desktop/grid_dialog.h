@@ -25,6 +25,7 @@ class GridDialog final : public wxDialog
     std::vector<lean::Grid> undo_;
     std::size_t selected_{};
     double base_{};
+    bool bounds_dirty_{};
     wxPanel *canvas_{};
     wxChoice *point_{};
     wxSpinCtrl *rows_{}, *columns_{};
@@ -36,6 +37,7 @@ class GridDialog final : public wxDialog
     void refresh();
     void select(std::size_t index);
     void apply_point(bool confirm);
+    void apply_layout();
     void commit(lean::Grid candidate);
     void paint();
 };

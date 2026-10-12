@@ -33,6 +33,8 @@ double grid_offset(const std::vector<Triangle> &mesh, double x, double y);
 std::vector<double> grid_crossings(const std::vector<Triangle> &mesh, double x0, double y0,
                                    double x1, double y1);
 Grid resize_grid(const Grid &grid, std::size_t rows, std::size_t columns);
+Grid resize_grid(const Grid &grid, std::size_t rows, std::size_t columns,
+                 double xmin, double xmax, double ymin, double ymax);
 void pin_grid(Grid &grid);
 void average_point(Grid &grid, std::size_t index);
 } // namespace lean

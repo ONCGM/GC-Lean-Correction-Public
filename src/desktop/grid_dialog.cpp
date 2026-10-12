@@ -85,9 +85,10 @@ GridDialog::GridDialog(wxWindow *parent, const lean::Settings &settings)
         scope->Add(new wxStaticText(scroll, wxID_ANY, label), 0, wxALL | wxALIGN_CENTER_VERTICAL,
                    4);
         bounds_[b] = new wxTextCtrl(scroll, wxID_ANY, "", wxDefaultPosition, wxSize(90, -1));
+        bounds_[b]->Bind(wxEVT_TEXT, [this](wxCommandEvent &) { bounds_dirty_ = true; });
         scope->Add(bounds_[b++], 0, wxALL, 4);
     }
-    auto *resetBounds = new wxButton(scroll, wxID_ANY, "Reset to these bounds");
+    auto *resetBounds = new wxButton(scroll, wxID_ANY, "Set bounds");
     scope->Add(resetBounds, 0, wxALL, 4);
     body->Add(scope, 0, wxEXPAND);
     auto *middle = new wxBoxSizer(wxHORIZONTAL);
@@ -153,6 +154,7 @@ GridDialog::GridDialog(wxWindow *parent, const lean::Settings &settings)
     action("Undo grid edit", [this] {
         if (!undo_.empty())
         {
+            bounds_dirty_ = false;
             grid_ = std::move(undo_.back());
             undo_.pop_back();
             refresh();
@@ -181,7 +183,8 @@ GridDialog::GridDialog(wxWindow *parent, const lean::Settings &settings)
         scroll, wxID_ANY,
         "Select a point on the grid or in the list. Confirm each corner. Gray dashed cells are "
         "derived support, outside the fixed scope.\nResize recovers archived points at matching "
-        "nominal locations. Coarser grids approximate the old surface. Undo keeps 32 "
+        "nominal locations. Set bounds shares the area across all modes; new corners need confirmation.\n"
+        "Coarser grids approximate the old surface. Undo keeps 32 "
         "edits.\nContinuous mode always splits at triangle boundaries. Extra subdivisions limit "
         "segment length; Z error is checked after rounding.");
     body->Add(help, 0, wxALL, 6);
@@ -207,27 +210,10 @@ GridDialog::GridDialog(wxWindow *parent, const lean::Settings &settings)
         }
     };
     resize->Bind(wxEVT_BUTTON, [this, guarded](wxCommandEvent &) {
-        guarded([&] {
-            const auto r = rows_->GetValue(), c = columns_->GetValue();
-            apply_point(false);
-            commit(lean::resize_grid(grid_, r, c));
-        });
+        guarded([&] { apply_layout(); });
     });
     resetBounds->Bind(wxEVT_BUTTON, [this, guarded](wxCommandEvent &) {
-        guarded([&] {
-            auto g = lean::make_grid(rows_->GetValue(), columns_->GetValue(), read(bounds_[0]),
-                                     read(bounds_[1]), read(bounds_[2]), read(bounds_[3]));
-            g.archived = grid_.archived;
-            for (const auto& current : grid_.points)
-            {
-                std::erase_if(g.archived, [&](const auto& old) {
-                    return std::abs(old.nominal_x-current.nominal_x)<=1e-9 &&
-                           std::abs(old.nominal_y-current.nominal_y)<=1e-9;
-                });
-                g.archived.push_back(current);
-            }
-            commit(std::move(g));
-        });
+        guarded([&] { apply_layout(); });
     });
     pinned_->Bind(wxEVT_CHECKBOX, [this, guarded](wxCommandEvent &) {
         guarded([&] {
@@ -279,7 +265,7 @@ GridDialog::GridDialog(wxWindow *parent, const lean::Settings &settings)
         wxEVT_BUTTON,
         [this, guarded](wxCommandEvent &) {
             guarded([&] {
-                apply_point(false);
+                apply_layout();
                 const double length = segment_length(), error = z_error();
                 if (length < 1e-6 || error < 0.0001)
                     throw std::runtime_error(
@@ -310,6 +296,27 @@ void GridDialog::commit(lean::Grid candidate)
     undo_.push_back(grid_);
     grid_ = std::move(candidate);
     refresh();
+}
+void GridDialog::apply_layout()
+{
+    // Capture pending controls before applying a point can refresh the inspector.
+    const auto rows = rows_->GetValue(), columns = columns_->GetValue();
+    const double xmin = read(bounds_[0]), xmax = read(bounds_[1]);
+    const double ymin = read(bounds_[2]), ymax = read(bounds_[3]);
+    lean::make_grid(rows, columns, xmin, xmax, ymin, ymax); // Validate before editing.
+    apply_point(false);
+    if (rows != static_cast<int>(grid_.rows) || columns != static_cast<int>(grid_.columns) ||
+        xmin != grid_.xmin || xmax != grid_.xmax || ymin != grid_.ymin || ymax != grid_.ymax)
+    {
+        auto candidate = lean::resize_grid(grid_, rows, columns, xmin, xmax, ymin, ymax);
+        bounds_dirty_ = false;
+        commit(std::move(candidate));
+    }
+    else
+    {
+        bounds_dirty_ = false;
+        refresh();
+    }
 }
 void GridDialog::apply_point(bool confirm)
 {
@@ -343,8 +350,9 @@ void GridDialog::refresh()
     columns_->SetValue(static_cast<int>(grid_.columns));
     pinned_->SetValue(grid_.pinned);
     const double bounds[] = {grid_.xmin, grid_.xmax, grid_.ymin, grid_.ymax};
-    for (int i = 0; i < 4; ++i)
-        bounds_[i]->ChangeValue(num(bounds[i]));
+    if (!bounds_dirty_)
+        for (int i = 0; i < 4; ++i)
+            bounds_[i]->ChangeValue(num(bounds[i]));
     point_->Clear();
     for (std::size_t i = 0; i < grid_.points.size(); ++i)
         point_->Append(wxString::Format("Row %zu / Col %zu%s", i / grid_.columns + 1,

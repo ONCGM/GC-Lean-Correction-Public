@@ -142,7 +142,7 @@ std::string decimal(double value) {
 }
 std::string serialize(const Profile& p) {
     validate_settings(p.settings); valid_name(p.name); const auto& s = p.settings;
-    std::string out = "{\n  \"schema_version\":2,\n  \"kind\":\"gc-lean-profile\",\n  \"name\":" + quote(p.name);
+    std::string out = "{\n  \"schema_version\":3,\n  \"kind\":\"gc-lean-profile\",\n  \"name\":" + quote(p.name);
     const auto field = [&](const std::string& key, double value) { out += ",\n  " + quote(key) + ":" + decimal(value); };
     field("x_min", s.x.minimum); field("x_max", s.x.maximum); field("x_offset_min", s.x.offset_min); field("x_offset_max", s.x.offset_max);
     field("y_min", s.y.minimum); field("y_max", s.y.maximum); field("y_offset_min", s.y.offset_min); field("y_offset_max", s.y.offset_max);
@@ -152,9 +152,13 @@ std::string serialize(const Profile& p) {
     out += ",\n  \"frequency\":" + quote(s.frequency == Frequency::continuous ? "continuous" : "pen_down");
     out += ",\n  \"assume_mm_absolute\":" + std::string(s.assume_mm_absolute ? "true" : "false");
     out += ",\n  \"skip_redundant_lifts\":" + std::string(s.skip_redundant_lifts ? "true" : "false");
-    out += ",\n  \"surface\":" + quote(s.surface == Surface::grid ? "grid" : "plane");
+    out += ",\n  \"surface\":" + quote(s.surface == Surface::smooth ? "smooth" : s.surface == Surface::grid ? "grid" : "plane");
     out += ",\n  \"subdivide\":" + std::string(s.subdivide ? "true" : "false");
     field("segment_length", s.segment_length); field("z_error", s.z_error);
+    out += ",\n  \"outside\":" + quote(s.outside==Outside::ask?"ask":s.outside==Outside::inside_only?"inside_only":s.outside==Outside::edge?"edge":"slope");
+    out += ",\n  \"protect_travel\":" + std::string(s.protect_travel?"true":"false");
+    out += ",\n  \"local_influence\":" + std::string(s.local_influence?"true":"false");
+    field("clearance",s.clearance);field("contact_z",s.contact_z);field("smoothing",s.smoothing);
     const auto& g=s.grid;
     field("grid_rows",static_cast<double>(g.rows));field("grid_columns",static_cast<double>(g.columns));
     field("grid_xmin",g.xmin);field("grid_xmax",g.xmax);field("grid_ymin",g.ymin);field("grid_ymax",g.ymax);
@@ -173,7 +177,7 @@ std::string serialize(const Profile& p) {
 }
 Profile parse(std::string_view json) {
     Object object(json); const double version=object.take<double>("schema_version"); const auto kind=object.take<std::string>("kind");
-    if(!((version==1 && kind=="gc-lean-plane-profile") || (version==2 && kind=="gc-lean-profile"))) fail("unsupported schema or document kind."); Profile p;
+    if(!((version==1 && kind=="gc-lean-plane-profile") || ((version==2 || version==3) && kind=="gc-lean-profile"))) fail("unsupported schema or document kind."); Profile p;
     p.name = object.take<std::string>("name"); valid_name(p.name); auto& s = p.settings;
     s.x = {object.take<double>("x_min"), object.take<double>("x_max"), object.take<double>("x_offset_min"), object.take<double>("x_offset_max")};
     s.y = {object.take<double>("y_min"), object.take<double>("y_max"), object.take<double>("y_offset_min"), object.take<double>("y_offset_max")};
@@ -185,10 +189,10 @@ Profile parse(std::string_view json) {
     s.frequency = frequency == "continuous" ? Frequency::continuous : Frequency::pen_down;
     s.assume_mm_absolute = object.take<bool>("assume_mm_absolute");
     s.skip_redundant_lifts = object.optional_bool("skip_redundant_lifts", false);
-    if(version==2) {
+    if(version>=2) {
         const auto surface=object.take<std::string>("surface");
-        if(surface!="plane" && surface!="grid")fail("unknown surface.");
-        s.surface=surface=="grid"?Surface::grid:Surface::plane;
+        if(surface!="plane" && surface!="grid" && !(version>=3 && surface=="smooth"))fail("unknown surface.");
+        s.surface=surface=="smooth"?Surface::smooth:surface=="grid"?Surface::grid:Surface::plane;
         s.subdivide=object.take<bool>("subdivide");s.segment_length=object.take<double>("segment_length");s.z_error=object.take<double>("z_error");
         const auto count=[&](const std::string& key,std::size_t minimum,std::size_t maximum) {
             const double n=object.take<double>(key);if(n<static_cast<double>(minimum)||n>static_cast<double>(maximum)||std::floor(n)!=n)fail("invalid count: "+key);return static_cast<std::size_t>(n);
@@ -206,6 +210,13 @@ Profile parse(std::string_view json) {
         };
         points(g.points,g.rows*g.columns,"point_");points(g.archived,archived,"archive_");
     } else s.grid=make_grid(2,2,s.x.minimum,s.x.maximum,s.y.minimum,s.y.maximum);
+    if(version>=3){
+        const auto outside=object.take<std::string>("outside");
+        if(outside!="ask"&&outside!="inside_only"&&outside!="edge"&&outside!="slope")fail("unknown outside policy.");
+        s.outside=outside=="ask"?Outside::ask:outside=="inside_only"?Outside::inside_only:outside=="edge"?Outside::edge:Outside::slope;
+        s.protect_travel=object.take<bool>("protect_travel");s.local_influence=object.take<bool>("local_influence");
+        s.clearance=object.take<double>("clearance");s.contact_z=object.take<double>("contact_z");s.smoothing=object.take<double>("smoothing");
+    }
     object.finish(); validate_settings(s); return p;
 }
 std::string serialize(const Preferences& p) {

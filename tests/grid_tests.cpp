@@ -197,6 +197,25 @@ int main(int argc, char **argv)
                             "Grid precision lost");
                 }
         }
+        // Changing the shared area never scales physical measurements.
+        auto bounds_source = lean::make_grid(3, 3, 0, 10, 0, 10);
+        for (auto &p : bounds_source.points) {
+            p.z = p.x + p.y;
+            p.measured = p.confirmed = true;
+        }
+        const auto expanded = lean::resize_grid(bounds_source, 3, 3, 0, 20, 0, 20);
+        require(expanded.xmax == 20 && expanded.ymax == 20, "Entered bounds were lost");
+        require(expanded.points[4] == bounds_source.points[8],
+                "Bounds change moved or discarded a matching measurement");
+        require(!expanded.points.back().confirmed && expanded.points.back().z == 0,
+                "New outside corner must require calibration");
+        const auto resized_bounds = lean::resize_grid(expanded, 4, 4);
+        require(resized_bounds.xmax == 20 && resized_bounds.ymax == 20,
+                "Row resize restored old bounds");
+        const auto recovered_bounds = lean::resize_grid(expanded, 3, 3, 0, 10, 0, 10);
+        require(recovered_bounds.points == bounds_source.points,
+                "Restoring bounds failed to recover archived measurements");
+        rejects([&] { lean::resize_grid(bounds_source, 3, 3, 0, 0, 0, 10); });
         const auto artifacts = std::filesystem::path(argv[2]);
         std::filesystem::create_directories(artifacts);
         settings.subdivide = false;

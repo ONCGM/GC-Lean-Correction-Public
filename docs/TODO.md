@@ -85,23 +85,25 @@ Owner GUI checks are bundled in GRID-CHECKLIST.md and remain pending.
 
 ## 6. Handle drawing outside the calibrated area
 
-- [ ] Support inside-only correction.
-- [ ] Support extension using boundary values.
-- [ ] Support extension using boundary slopes.
-- [ ] Explain and report transitions at area boundaries.
+- [x] Support inside-only correction.
+- [x] Support extension using boundary values.
+- [x] Support extension using boundary slopes.
+- [x] Explain and report transitions at area boundaries.
 
 ## 7. Add pen-up clearance checks
 
-- [ ] Inspect the surface along the entire travel path.
-- [ ] Raise the pen where needed using editable clearance.
-- [ ] Report line-specific conflicts with maximum Z, including unmet clearance.
+- [x] Inspect the surface along the entire travel path.
+- [x] Raise the pen where needed using editable clearance.
+- [x] Report line-specific conflicts with maximum Z, including unmet clearance.
 
 ## 8. Add smooth surface modes
 
-- [ ] Provide nearby-point versus all-point influence.
-- [ ] Provide exact measurement fitting versus smoothing.
-- [ ] Show fitting residuals without changing stored measurements.
-- [ ] Test continuity, overshoot, accuracy, and performance.
+- [x] Provide nearby-point versus all-point influence.
+- [x] Provide exact measurement fitting versus smoothing.
+- [x] Show fitting residuals without changing stored measurements.
+- [x] Test continuity, overshoot, accuracy, and performance.
+
+Implementation is complete; owner GUI checks are in SURFACE-CHECKLIST.md.
 
 ## 9. Expand G-code compatibility
 
@@ -161,8 +163,27 @@ These are not required implementation steps for the current slice.
 
 ## Current continuation
 
-The owner authorized the grid editor and uneven-surface correction. Both are
-implemented; final build checks and owner GUI verification are recorded in
-HANDOFF.md and GRID-CHECKLIST.md. Earlier profile/startup and physical optimization
-checks are postponed. Outside-area policies are the next unimplemented feature;
-they have not been authorized in this slice. Keep Git local; no push.
+On 12 October the owner accepted the grid layout for now, confirmed the visible
+nine-segment demo and successful GUI export, and authorized outside-area handling,
+pen-up clearance, and smooth surfaces. All three are implemented. Individual
+undo/resize/profile/scroll checks were not explicitly confirmed by screenshots.
+See HANDOFF.md for final verification and SURFACE-CHECKLIST.md for the bundled
+new GUI checks. Earlier postponed checks remain postponed. Keep Git local; no push.
+
+## Diagnostics/layout follow-up - 12 October 2026
+
+- [x] Put Messages beneath the full results tab area, with a draggable divider.
+- [x] Add Messages after Result in Changes and associate critical messages by source.
+- [x] Add compact severity/description entries and clickable source navigation.
+- [x] Preserve errors without numerical changes and keep failed output unavailable.
+- [ ] Owner GUI check of layout, divider, line links, and error-only rows.
+
+## Latest UI follow-up, 12 October 2026
+
+- [x] Link critical diagnostics to Changes and full-width Messages under results.
+- [x] Add visible three-dot Messages resize grip (owner screenshot confirmed dots).
+- [x] Share X/Y bounds between compensation modes; apply pending bounds on grid resize.
+- [x] Rename Set bounds and preserve/archive measurements without scaling them.
+- [x] Move profile/example buttons to the top row.
+- [x] Build Release and pass all six automated test groups after these changes.
+- [ ] Owner check: top-row layout, shared bounds when switching modes, grid Cancel/Undo.

@@ -1,3 +1,79 @@
+## Built and saved: shared calibration bounds (2026-10-12)
+
+- Owner subsequently authorized building and saving progress. Release build succeeded; all six Release CTest groups passed on 2026-10-12. Debug/ASan were not rerun for the latest bounds/toolbar changes.
+- Load profile, Save profile and Load example calibration moved from the left settings column to the top toolbar beside the file/calculation actions; existing handlers retained.
+- Grid button renamed Set bounds. Resize and OK apply pending bounds; inspector refreshes preserve edited bounds.
+- Main coordinate minima/maxima are shared across plane, linear and smooth modes. Accepting grid edits updates the main controls. Older profiles use the active mode's area on load.
+- Bounds changes keep matching physical measurements, archive displaced nominal locations, interpolate new locations within the previous area, and leave new outside points zero/unconfirmed. Measurements are never scaled.
+- Added grid regression cases for expansion, row resizing, archive recovery, and invalid bounds. These passed with the full Release suite. Manual verification remains for mode switching, dialog Cancel/Undo, pending bounds and the top-row button layout.
+
+Grip follow-up: the owner's screenshot showed the tooltip but no dots. Replaced
+the custom native-sash painting with a dedicated 16-DIP handle strip above the
+Messages heading, containing three 4-DIP dots and direct drag handling. Uses
+system colors, a vertical-resize cursor, mouse capture and pane-size limits.
+The owner's subsequent screenshot confirmed visible dots; direct grip interaction still needs a manual check. No GUI automation used.
+
+Owner confirmed Messages resizing works. Added a centered three-dot grip on the
+actual divider, with native dragging retained and a resize tooltip. Release build
+succeeded for this cosmetic follow-up; no extra tests or GUI automation were run.
+
+# Current status - linked diagnostics and Messages layout, 12 October 2026
+
+Owner requested critical messages in a new Changes column after Result, matching
+quick-read messages with source links, then confirmed moving Messages below the
+entire results tab area while giving settings the full left-column height.
+
+Implemented:
+- Right-side results/Messages splitter, default Messages height 180 DIP and a
+  draggable divider. Settings occupy the full left pane.
+- Changes has a Messages column, warning/error row colors, and diagnostic-only
+  rows when no numerical change exists (including failed calculations).
+- Messages uses line | severity | description, prioritizes errors/warnings,
+  wraps text, supports clickable source links and keyboard Enter navigation.
+  Selecting an affected Change highlights its message; activation opens code.
+- Explicit warning severity for unmet clearance and unchecked initial travel;
+  per-source clamp summaries appear in both views. Report adds severity while
+  retaining the existing error boolean and schema version.
+- Owner's exported linear-grid clearance test required Z6, wrote Z4 on source
+  line 6, and pre-lifted before travel. Preserved as clearance-owner fixtures and
+  checked for unchanged output plus warning/source association. The screenshot
+  showed a later smooth calculation; the saved export itself was linear-grid.
+- Debug, Release, and AddressSanitizer each passed 6/6 CTest groups. The Release executable is rebuilt; no sanitizer errors were reported. GUI interaction remains unverified by the assistant.
+- GUI interaction remains for the owner; no computer use or screenshots taken.
+- Owner closed the app for rebuilding. Work remains saved but uncommitted.
+
+Quick manual check: calculate clearance-demo with maximum Z4, confirm warnings
+on source lines 3 and 6 in both views, click Line 6, and drag the Messages divider.
+An invalid command should show an error row that opens Input, without stale output.
+
+All sections below are historical and superseded where they conflict.
+
+# Current status � outside area, clearance, smooth surfaces, 12 October 2026
+
+Owner authorized these three features, with implementation order chosen by the
+assistant. Implemented in the working tree; no commit or push performed.
+
+- Outside: ask once, inside-only, edge-value and tangent/slope extension. Drawing
+  crossings preserve XY and report explicit Z transitions where needed.
+- Optional travel protection uses a contact reference and configurable clearance,
+  conservative interior height bounds, pre-lifts, and line-specific unmet-clearance
+  diagnostics after maximum-Z clamping. Unknown initial travel is marked unchecked.
+- Smooth grid: local compact and all-point Gaussian fits, exact or 0..1 smoothing,
+  residual reporting, preserved measurements, automatic bounded subdivision.
+- Schema-3 profiles retain new controls and read v1/v2. Generated moves preserve
+  source mapping, comments and modal feeds; redundant-lift optimization retained.
+- New UI: Smooth grid calibration and Surface / travel options button.
+- New regression group: surface_contract. Demo files and bundled manual checks
+  are in docs/SURFACE-CHECKLIST.md. Numerical notes: SURFACE-IMPLEMENTATION.md.
+- Final Debug, Release, and AddressSanitizer builds each passed all 6/6 CTest groups. No sanitizer errors were reported. The Release executable is updated. Exported demo JSON was parsed independently and the Z6 pre-lift/source mapping confirmed. GUI checks remain for the owner.
+- Grid screenshots accepted for layout and showed 9 segments and successful export.
+  Do not infer all older interaction checks passed. Earlier postponed tests remain
+  postponed. No computer use/screenshots; owner will perform bundled GUI checks.
+- Both old Release processes were closed by the owner for rebuilding.
+- Next development item after this slice: expanded G-code compatibility; not started.
+
+All sections below are historical and superseded where they conflict.
+
 # Current status — grid and surface following, 10 October 2026
 
 The owner authorized the editable grid and uneven-surface following. Both are

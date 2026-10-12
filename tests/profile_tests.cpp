@@ -25,15 +25,15 @@ int main(int argc, char** argv)
         legacy.erase(optional_at, legacy.find(",\n", optional_at + 2) - optional_at);
         require(!p::parse(legacy).settings.skip_redundant_lifts, "Old profile must default optimization off");
         legacy.erase(legacy.find(",\n  \"surface\":")); legacy += "\n}\n";
-        legacy.replace(legacy.find("\"schema_version\":2"),18,"\"schema_version\":1");
+        legacy.replace(legacy.find("\"schema_version\":3"),18,"\"schema_version\":1");
         legacy.replace(legacy.find("gc-lean-profile"),15,"gc-lean-plane-profile");
         require(p::parse(legacy).settings.surface == lean::Surface::plane, "Version 1 migration failed");
         const p::Preferences prefs{1080, 720, false, "C:\\calibration\\\xc3\xa7.json"};
         require(p::serialize(p::parse_preferences(p::serialize(prefs))) == p::serialize(prefs), "Preferences roundtrip failed");
         rejects([&] { p::parse(json + "garbage"); });
         rejects([&] { p::parse(json.substr(0, json.size() / 2)); });
-        for (const auto& replacement : {std::string("\"schema_version\":3"), std::string("\"schema_version\":01"), std::string("\"schema_version\":2,\"schema_version\":2")}) {
-            auto bad = json; const auto at = bad.find("\"schema_version\":2"); bad.replace(at, 18, replacement); rejects([&] { p::parse(bad); });
+        for (const auto& replacement : {std::string("\"schema_version\":4"), std::string("\"schema_version\":01"), std::string("\"schema_version\":3,\"schema_version\":3")}) {
+            auto bad = json; const auto at = bad.find("\"schema_version\":3"); bad.replace(at, 18, replacement); rejects([&] { p::parse(bad); });
         }
         auto bad = original; bad.settings.x.maximum = bad.settings.x.minimum; rejects([&] { p::serialize(bad); });
         bad = original; bad.settings.drawing_z_max = bad.settings.source_up; rejects([&] { p::serialize(bad); });

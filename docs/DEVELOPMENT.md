@@ -1,3 +1,27 @@
+## Messages/navigation update - 12 October 2026
+
+Messages now uses the existing wxStyledTextCtrl dependency for wrapped text,
+source-line hotspots, keyboard navigation and severity styling. A shared pure
+presentation model associates critical diagnostics with Changes and groups clamps
+by source line. Error-only rows never expose failed/stale output. Report severity
+is additive; warning/error decisions remain explicit in the calculation model.
+
+The owner's clearance export is preserved as a regression fixture. Tests cover
+unchanged output, source associations, generated-row clamp grouping, critical
+ordering, failed calculations, and job-level errors. Debug, Release, and ASan
+all pass 6/6 checks. GUI checks remain for the owner; see latest HANDOFF.md.
+
+## Surface/travel slice - 12 October 2026
+
+New core modules: surface (prepared interpolation and conservative path bounds),
+planner (area transitions, adaptive smooth moves, pre-lifts, output replay).
+New UI dialog: Surface / travel options. New CTest group: surface_contract.
+
+Debug, Release, and AddressSanitizer each pass all six groups. Final results
+are recorded in the latest HANDOFF.md section. GUI testing is left to the owner;
+see SURFACE-CHECKLIST.md. Surface implementation and primary references are in
+SURFACE-IMPLEMENTATION.md. No numerical library was added.
+
 # Development walkthrough: plane compensation
 
 This is a C++20 project described by CMake. The desktop app now opens G-code,

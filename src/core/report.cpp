@@ -40,7 +40,7 @@ std::string make_report(const Source& source, const Settings& s, const Result& r
     std::ostringstream out;
     out.imbue(std::locale::classic());
     out << std::setprecision(17) << std::boolalpha;
-    out << "{\n  \"schema_version\":2,\n  \"source\":" << quote(source.name)
+    out << "{\n  \"schema_version\":3,\n  \"source\":" << quote(source.name)
         << ",\n  \"source_encoding\":" << quote(source.encoding)
         << ",\n  \"source_bytes\":" << source.byte_count
         << ",\n  \"source_lines\":" << r.line_count
@@ -57,8 +57,11 @@ std::string make_report(const Source& source, const Settings& s, const Result& r
     out << ",\n    \"frequency\":" << quote(s.frequency == Frequency::continuous ? "continuous_endpoints" : "pen_down_commands")
         << ",\n    \"assume_mm_absolute\":" << s.assume_mm_absolute
         << ",\n    \"skip_redundant_lifts\":" << s.skip_redundant_lifts
-        << ",\n    \"surface\":" << quote(s.surface==Surface::grid?"linear_grid":"plane")
+        << ",\n    \"surface\":" << quote(s.surface==Surface::smooth?"smooth_grid":s.surface==Surface::grid?"linear_grid":"plane")
         << ",\"subdivide\":" << s.subdivide << ",\"segment_length\":" << s.segment_length << ",\"z_error\":" << s.z_error;
+    out << ",\n    \"outside\":" << quote(s.outside==Outside::ask?"ask":s.outside==Outside::inside_only?"inside_only":s.outside==Outside::edge?"edge":"slope")
+        << ",\"protect_travel\":" << s.protect_travel << ",\"clearance\":" << s.clearance << ",\"contact_z\":" << s.contact_z
+        << ",\"local_influence\":" << s.local_influence << ",\"smoothing\":" << s.smoothing;
     out << ",\n    \"grid\":{\"rows\":"<<s.grid.rows<<",\"columns\":"<<s.grid.columns
         <<",\"xmin\":"<<s.grid.xmin<<",\"xmax\":"<<s.grid.xmax<<",\"ymin\":"<<s.grid.ymin<<",\"ymax\":"<<s.grid.ymax<<",\"pinned\":"<<s.grid.pinned<<",\"points\":[";
     for(std::size_t i=0;i<s.grid.points.size();++i){if(i)out<<',';const auto&p=s.grid.points[i];out<<"{\"nominal_x\":"<<p.nominal_x<<",\"nominal_y\":"<<p.nominal_y<<",\"x\":"<<p.x<<",\"y\":"<<p.y<<",\"offset\":"<<p.z<<",\"measured\":"<<p.measured<<",\"confirmed\":"<<p.confirmed<<'}';}
@@ -84,6 +87,7 @@ std::string make_report(const Source& source, const Settings& s, const Result& r
         const auto& d = r.diagnostics[i];
         if (i) out << ',';
         out << "\n    {\"source_line\":" << d.line << ",\"error\":" << d.error
+            << ",\"severity\":" << quote(d.error ? "error" : d.warning ? "warning" : "note")
             << ",\"message\":" << quote(d.message) << '}';
     }
     out << "\n  ],\n  \"skipped_pen_lifts\":[";
@@ -109,7 +113,7 @@ std::string make_report(const Source& source, const Settings& s, const Result& r
         out << ",\"original_z\":" << c.original_z << ",\"requested_z\":" << c.requested_z
             << ",\"written_z\":" << c.written_z << ",\"inserted\":" << c.inserted
             << ",\"clamped\":" << c.clamped << ",\"drawing\":" << c.drawing
-            << ",\"omitted\":" << c.omitted << ",\"generated\":"<<c.generated<<",\"move_fraction\":"<<c.fraction<<",\"reason\":" << quote(c.reason) << '}';
+            << ",\"omitted\":" << c.omitted << ",\"generated\":"<<c.generated<<",\"z_only\":"<<c.z_only<<",\"move_fraction\":"<<c.fraction<<",\"reason\":" << quote(c.reason) << '}';
     }
     return out.str() + "\n  ]\n}\n";
 }

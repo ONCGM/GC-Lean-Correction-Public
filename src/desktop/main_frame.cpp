@@ -1,7 +1,12 @@
 #include "main_frame.h"
 #include "code_view.h"
+#include "message_view.h"
+#include "diagnostics.h"
 #include "settings_dialog.h"
 #include "grid_dialog.h"
+#include "surface_dialog.h"
+#include "core/surface.h"
+#include <wx/choicdlg.h>
 #include "io/files.h"
 
 #include <wx/button.h>
@@ -17,6 +22,8 @@
 #include <wx/scrolwin.h>
 #include <wx/sizer.h>
 #include <wx/splitter.h>
+#include <wx/dcbuffer.h>
+#include <wx/settings.h>
 #include <wx/statbox.h>
 #include <wx/stattext.h>
 #include <wx/stdpaths.h>
@@ -32,6 +39,46 @@
 
 wxDEFINE_EVENT(EVT_CORRECTION_DONE, wxThreadEvent);
 namespace {
+// A dedicated painted strip avoids native splitter themes hiding custom sash art.
+class MessageResizeGrip final : public wxPanel {
+    wxSplitterWindow* splitter_;
+    int drag_offset_{};
+public:
+    MessageResizeGrip(wxWindow* parent, wxSplitterWindow* splitter)
+        : wxPanel(parent), splitter_(splitter) {
+        SetMinSize(wxSize(-1, FromDIP(16)));
+        SetBackgroundStyle(wxBG_STYLE_PAINT);
+        SetCursor(wxCursor(wxCURSOR_SIZENS));
+        SetName("Resize Messages");
+        SetToolTip("Drag these dots up or down to resize Messages.");
+        Bind(wxEVT_PAINT, [this](wxPaintEvent&) {
+            wxAutoBufferedPaintDC dc(this);
+            dc.SetBackground(wxBrush(wxSystemSettings::GetColour(wxSYS_COLOUR_3DFACE)));
+            dc.Clear();
+            dc.SetPen(*wxTRANSPARENT_PEN);
+            dc.SetBrush(wxBrush(wxSystemSettings::GetColour(wxSYS_COLOUR_BTNTEXT)));
+            const auto size=GetClientSize();
+            for(int offset : {-1,0,1})
+                dc.DrawCircle(size.x/2+offset*FromDIP(8),size.y/2,FromDIP(2));
+        });
+        Bind(wxEVT_SIZE, [this](wxSizeEvent& event) { Refresh(); event.Skip(); });
+        Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent& event) {
+            const int y=splitter_->ScreenToClient(ClientToScreen(event.GetPosition())).y;
+            drag_offset_=y-splitter_->GetSashPosition();
+            if(!HasCapture()) CaptureMouse();
+        });
+        Bind(wxEVT_MOTION, [this](wxMouseEvent& event) {
+            if(!HasCapture() || !event.LeftIsDown()) return;
+            const int y=splitter_->ScreenToClient(ClientToScreen(event.GetPosition())).y;
+            const int minimum=splitter_->GetMinimumPaneSize();
+            const int maximum=std::max(minimum,splitter_->GetClientSize().y-minimum-splitter_->GetSashSize());
+            splitter_->SetSashPosition(std::clamp(y-drag_offset_,minimum,maximum));
+        });
+        Bind(wxEVT_LEFT_UP, [this](wxMouseEvent&) { if(HasCapture()) ReleaseMouse(); });
+        Bind(wxEVT_MOUSE_CAPTURE_LOST, [](wxMouseCaptureLostEvent&) {});
+    }
+};
+
 constexpr int calculate_id = wxID_HIGHEST + 1;
 constexpr int example_id = wxID_HIGHEST + 2;
 constexpr int load_profile_id = wxID_HIGHEST + 3;
@@ -52,11 +99,6 @@ std::filesystem::path path_from_wx(const wxString& path)
     return std::filesystem::u8path(path.ToStdString(wxConvUTF8));
 #endif
 }
-wxTextCtrl* read_only(wxWindow* parent)
-{
-    return new wxTextCtrl(parent, wxID_ANY, "", wxDefaultPosition, wxDefaultSize,
-                          wxTE_MULTILINE | wxTE_READONLY | wxTE_DONTWRAP);
-}
 } // namespace
 
 // Virtual rows avoid creating hundreds of thousands of native row objects.
@@ -64,40 +106,65 @@ class ChangeList final : public wxListCtrl {
 public:
     explicit ChangeList(wxWindow* parent)
         : wxListCtrl(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize,
-                     wxLC_REPORT | wxLC_VIRTUAL | wxLC_SINGLE_SEL)
-    {
-        const char* labels[] = {"Source", "Output", "N", "X", "Y",
-                                "Original Z", "Requested Z", "Written Z", "Result"};
-        for (int i = 0; i < 9; ++i)
-            InsertColumn(i, labels[i], wxLIST_FORMAT_LEFT, i == 8 ? 170 : (i < 3 ? 65 : 100));
-        SetToolTip("Double-click an entry to view its output line.");
+                     wxLC_REPORT | wxLC_VIRTUAL | wxLC_SINGLE_SEL) {
+        const char* labels[] = {"Source", "Output", "N", "X", "Y", "Original Z",
+                               "Requested Z", "Written Z", "Result", "Messages"};
+        for(int i=0;i<10;++i) InsertColumn(i,labels[i],wxLIST_FORMAT_LEFT,
+                                          i==9?560:i==8?190:i<3?65:100);
+        warning_attr_.SetTextColour(wxColour(145,80,0));
+        error_attr_.SetTextColour(wxColour(170,25,25));
+        SetToolTip("Double-click a row or press Enter to inspect its line. Critical messages also appear in the bottom Messages panel.");
     }
-    void set_result(std::shared_ptr<const lean::Result> result)
-    {
-        result_ = std::move(result);
-        SetItemCount(result_ ? static_cast<long>(result_->changes.size()) : 0);
-        Refresh();
+    void set_result(std::shared_ptr<const lean::Result> result) {
+        result_=std::move(result);
+        model_=result_?lean::preview::diagnostic_rows(*result_):lean::preview::Diagnostics{};
+        count_=result_&&result_->success?result_->changes.size():0;
+        SetItemCount(static_cast<long>(count_+model_.extra_lines.size()));Refresh();
+    }
+    std::size_t source_line(std::size_t row) const {
+        if(row<count_)return result_->changes[row].source_line;
+        return row-count_<model_.extra_lines.size()?model_.extra_lines[row-count_]:0;
+    }
+    std::size_t output_line(std::size_t row) const {
+        return row<count_?result_->changes[row].output_line:0;
+    }
+    std::string message(std::size_t row) const {
+        const auto it=model_.critical.find(source_line(row));
+        return it==model_.critical.end()?std::string{}:it->second;
     }
 protected:
-    wxString OnGetItemText(long item, long column) const override
-    {
-        if (!result_ || item < 0 || static_cast<std::size_t>(item) >= result_->changes.size()) return {};
-        const auto& c = result_->changes[static_cast<std::size_t>(item)];
-        switch (column) {
-        case 0: return std::to_string(c.source_line);
-        case 1: return std::to_string(c.output_line);
-        case 2: return c.source_n ? wxString(std::to_string(*c.source_n)) : wxString("-");
-        case 3: return value(c.x);
-        case 4: return value(c.y);
-        case 5: return value(c.original_z);
-        case 6: return text(lean::number(c.requested_z, 6));
-        case 7: return value(c.written_z);
-        case 8: return text(c.reason + (c.inserted ? " (added Z)" : ""));
-        default: return {};
+    wxString OnGetItemText(long item,long column) const override {
+        if(item<0||static_cast<std::size_t>(item)>=count_+model_.extra_lines.size())return {};
+        const auto row=static_cast<std::size_t>(item);
+        if(column==9)return text(message(row));
+        if(row>=count_){
+            if(column==0)return source_line(row)?wxString(std::to_string(source_line(row))):wxString("Job");
+            if(column==8)return "Diagnostic";
+            return "-";
         }
+        const auto&c=result_->changes[row];
+        switch(column){
+        case 0:return std::to_string(c.source_line);
+        case 1:return std::to_string(c.output_line);
+        case 2:return c.source_n?wxString(std::to_string(*c.source_n)):wxString("-");
+        case 3:return value(c.x);case 4:return value(c.y);
+        case 5:return value(c.original_z);case 6:return text(lean::number(c.requested_z,6));
+        case 7:return value(c.written_z);
+        case 8:return text(c.reason+(c.inserted?" (added Z)":""));
+        default:return {};
+        }
+    }
+    wxListItemAttr* OnGetItemAttr(long item) const override {
+        if(item<0)return nullptr;
+        const auto it=model_.severity.find(source_line(static_cast<std::size_t>(item)));
+        if(it==model_.severity.end())return nullptr;
+        return it->second==lean::preview::Severity::error?&error_attr_:&warning_attr_;
     }
 private:
     std::shared_ptr<const lean::Result> result_;
+    lean::preview::Diagnostics model_;
+    std::size_t count_{};
+    mutable wxListItemAttr warning_attr_,error_attr_;
 };
 
 MainFrame::MainFrame()
@@ -137,6 +204,10 @@ MainFrame::MainFrame()
     export_ = new wxButton(panel, wxID_SAVE, "Export...");
     for (auto* button : {open_, calculate_, cancel_, export_})
         toolbar->Add(button, 0, wxRIGHT, 8);
+    toolbar->AddSpacer(FromDIP(8));
+    toolbar->Add(new wxButton(panel, load_profile_id, "Load profile..."), 0, wxRIGHT, 8);
+    toolbar->Add(new wxButton(panel, save_profile_id, "Save profile..."), 0, wxRIGHT, 8);
+    toolbar->Add(new wxButton(panel, example_id, "Load example calibration"), 0, wxRIGHT, 8);
     toolbar->Add(new wxButton(panel, wxID_PREFERENCES, "Settings..."), 0, wxRIGHT, 8);
     toolbar->AddStretchSpacer();
     toolbar->Add(new wxStaticText(panel, wxID_ANY, "Surface compensation | millimeters"),
@@ -149,34 +220,34 @@ MainFrame::MainFrame()
 
     auto* splitter = new wxSplitterWindow(panel, wxID_ANY, wxDefaultPosition,
                                           wxDefaultSize, wxSP_LIVE_UPDATE);
-    auto* left_splitter = new wxSplitterWindow(splitter, wxID_ANY, wxDefaultPosition,
-                                               wxDefaultSize, wxSP_LIVE_UPDATE);
-    auto* settings_panel = new wxScrolledWindow(left_splitter);
+    auto* settings_panel = new wxScrolledWindow(splitter);
     settings_panel->SetScrollRate(0, FromDIP(12));
     auto* left = new wxBoxSizer(wxVERTICAL);
-    auto* example = new wxButton(settings_panel, example_id, "Load example calibration");
-    left->Add(example, 0, wxEXPAND | wxALL, 8);
-    auto* profile_buttons = new wxBoxSizer(wxHORIZONTAL);
-    profile_buttons->Add(new wxButton(settings_panel, load_profile_id, "Load profile..."), 1, wxRIGHT, 4);
-    profile_buttons->Add(new wxButton(settings_panel, save_profile_id, "Save profile..."), 1);
-    left->Add(profile_buttons, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 8);
     profile_label_ = new wxStaticText(settings_panel, wxID_ANY, "Calibration: current settings", wxDefaultPosition, wxDefaultSize, wxST_ELLIPSIZE_END);
     profile_label_->SetMinSize(wxSize(0, -1));
     left->Add(profile_label_, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 8);
 
     surface_=new wxChoice(settings_panel,wxID_ANY);
-    surface_->Append("Plane calibration");surface_->Append("Linear grid calibration");
+    surface_->Append("Plane calibration");surface_->Append("Linear grid calibration");surface_->Append("Smooth grid calibration");
     left->Add(surface_,0,wxEXPAND|wxALL,8);
     auto* edit_grid=new wxButton(settings_panel,wxID_ANY,"Edit calibration grid...");
     left->Add(edit_grid,0,wxEXPAND|wxLEFT|wxRIGHT|wxBOTTOM,8);
+    auto* options=new wxButton(settings_panel,wxID_ANY,"Surface / travel options...");
+    left->Add(options,0,wxEXPAND|wxLEFT|wxRIGHT|wxBOTTOM,8);
+    options->Bind(wxEVT_BUTTON,[this](wxCommandEvent&){try{SurfaceDialog dialog(this,read_settings());if(dialog.ShowModal()==wxID_OK){advanced_=dialog.settings();invalidate();}}catch(const std::exception&e){wxMessageBox(text(e.what()),"Surface options",wxOK|wxICON_ERROR,this);}});
     surface_->Bind(wxEVT_CHOICE,[this](wxCommandEvent&){invalidate();});
     edit_grid->Bind(wxEVT_BUTTON,[this](wxCommandEvent&){
         try {
             GridDialog dialog(this,read_settings());
-            if(dialog.ShowModal()==wxID_OK){grid_=dialog.grid();subdivide_=dialog.subdivide();segment_length_=dialog.segment_length();z_error_=dialog.z_error();invalidate();}
+            if(dialog.ShowModal()==wxID_OK){grid_=dialog.grid();
+                fields_[x_min]->ChangeValue(text(lean::profiles::decimal(grid_.xmin)));
+                fields_[x_max]->ChangeValue(text(lean::profiles::decimal(grid_.xmax)));
+                fields_[y_min]->ChangeValue(text(lean::profiles::decimal(grid_.ymin)));
+                fields_[y_max]->ChangeValue(text(lean::profiles::decimal(grid_.ymax)));
+                subdivide_=dialog.subdivide();segment_length_=dialog.segment_length();z_error_=dialog.z_error();invalidate();}
         }catch(const std::exception&e){wxMessageBox(text(e.what()),"Calibration grid",wxOK|wxICON_ERROR,this);}
     });
-    auto* plane = new wxStaticBoxSizer(wxVERTICAL, settings_panel, "Plane calibration (mm; independent of grid)");
+    auto* plane = new wxStaticBoxSizer(wxVERTICAL, settings_panel, "Shared coordinate bounds / plane offsets (mm)");
     auto* grid = new wxFlexGridSizer(3, 6, 6);
     grid->AddGrowableCol(1); grid->AddGrowableCol(2);
     for (const auto* label : {"", "X", "Y"})
@@ -189,7 +260,7 @@ MainFrame::MainFrame()
         return control;
     };
     const char* plane_labels[] = {"Coordinate minimum", "Coordinate maximum",
-                                 "Offset at minimum", "Offset at maximum"};
+                                 "Plane offset at minimum", "Plane offset at maximum"};
     for (std::size_t row = 0; row < 4; ++row) {
         grid->Add(new wxStaticText(plane->GetStaticBox(), wxID_ANY, plane_labels[row]),
                   0, wxALIGN_CENTER_VERTICAL);
@@ -243,26 +314,23 @@ MainFrame::MainFrame()
     skip_lifts_->SetToolTip("Join consecutive strokes at the exact same XY with no intervening movement or operation. Preserve depth changes and feeds.");
     left->Add(skip_lifts_, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 8);
     auto* scope = new wxStaticText(settings_panel, wxID_ANY,
-        "This version: absolute G0/G1 paths, separate lift/lower commands, and drawing inside the rectangle. "
-        "Use the same work frame as the file. Pen-up clearance is not checked.");
+        "This version: absolute G0/G1 paths, separate lift/lower commands, and selectable outside-area correction. "
+        "Use the same work frame as the file. Optional travel protection is in Surface / travel options.");
     scope->Wrap(FromDIP(365));
     left->Add(scope, 0, wxEXPAND | wxALL, 8);
     settings_panel->SetSizer(left);
     settings_panel->FitInside();
 
-    auto* messages_panel = new wxPanel(left_splitter);
+    auto* results_splitter = new wxSplitterWindow(splitter,wxID_ANY,wxDefaultPosition,wxDefaultSize,wxSP_LIVE_UPDATE);
+    auto* messages_panel = new wxPanel(results_splitter);
     auto* messages_layout = new wxBoxSizer(wxVERTICAL);
-    messages_layout->Add(new wxStaticText(messages_panel, wxID_ANY, "Messages"),
-                          0, wxALL, 8);
-    messages_ = read_only(messages_panel);
-    messages_->SetName("Messages");
-    messages_layout->Add(messages_, 1, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 8);
+    messages_layout->Add(new MessageResizeGrip(messages_panel,results_splitter),0,wxEXPAND);
+    messages_layout->Add(new wxStaticText(messages_panel,wxID_ANY,"Messages - click a source line to inspect"),0,wxALL,8);
+    messages_=new MessageView(messages_panel);
+    messages_layout->Add(messages_,1,wxEXPAND|wxLEFT|wxRIGHT|wxBOTTOM,8);
     messages_panel->SetSizer(messages_layout);
-    left_splitter->SetMinimumPaneSize(FromDIP(100));
-    left_splitter->SetSashGravity(0.75);
-    left_splitter->SplitHorizontally(settings_panel, messages_panel, FromDIP(510));
-
-    auto* right = new wxPanel(splitter);
+    messages_->on_line=[this](std::size_t line){inspect_line(line);};
+    auto* right = new wxPanel(results_splitter);
     auto* right_layout = new wxBoxSizer(wxVERTICAL);
     summary_ = new wxStaticText(right, wxID_ANY, "No calculation yet.");
     right_layout->Add(summary_, 0, wxEXPAND | wxALL, 8);
@@ -307,7 +375,10 @@ MainFrame::MainFrame()
     right_layout->Add(notebook_, 1, wxEXPAND | wxALL, 8);
     right->SetSizer(right_layout);
     splitter->SetMinimumPaneSize(FromDIP(300));
-    splitter->SplitVertically(left_splitter, right, FromDIP(420));
+    results_splitter->SetMinimumPaneSize(FromDIP(100));
+    results_splitter->SetSashGravity(1.0);
+    results_splitter->SplitHorizontally(right,messages_panel,-FromDIP(180));
+    splitter->SplitVertically(settings_panel,results_splitter,FromDIP(420));
     outer->Add(splitter, 1, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 8);
     panel->SetSizer(outer);
 
@@ -348,18 +419,16 @@ MainFrame::MainFrame()
     Bind(wxEVT_MENU, [this](wxCommandEvent&) { edit_preferences(); }, wxID_PREFERENCES);
     Bind(wxEVT_MENU, [this](wxCommandEvent&) { Close(); }, wxID_EXIT);
     Bind(EVT_CORRECTION_DONE, &MainFrame::receive, this);
-    changes_->Bind(wxEVT_LIST_ITEM_ACTIVATED, [this](wxListEvent& event) {
-        if (!completed_ || event.GetIndex() < 0) return;
-        const auto index = static_cast<std::size_t>(event.GetIndex());
-        if (index >= completed_->result.changes.size()) return;
-        const auto line = completed_->result.changes[index].output_line;
-        notebook_->SetSelection(3);
-        output_preview_->show_line(line);
-        compare_input_->show_line(completed_->result.changes[index].source_line);
-        const bool visible = compare_output_->show_line(line);
-        diff_preview_->show_line(line);
-        sync_code_scroll(compare_output_, true, false);
-        if (!visible) SetStatusText("This line is beyond the code preview limit; see the Changes values or exported file.");
+    changes_->Bind(wxEVT_LIST_ITEM_ACTIVATED,[this](wxListEvent&event){
+        if(!completed_||event.GetIndex()<0)return;
+        const auto index=static_cast<std::size_t>(event.GetIndex());
+        inspect_line(changes_->source_line(index),changes_->output_line(index));
+    });
+    changes_->Bind(wxEVT_LIST_ITEM_SELECTED,[this](wxListEvent&event){
+        if(event.GetIndex()<0)return;
+        const auto index=static_cast<std::size_t>(event.GetIndex());
+        const auto message=changes_->message(index);
+        if(!message.empty()){messages_->show_source_line(changes_->source_line(index));SetStatusText(text(message));}
     });
     Bind(wxEVT_CLOSE_WINDOW, [this](wxCloseEvent& event) {
         worker_.request_stop();
@@ -367,6 +436,9 @@ MainFrame::MainFrame()
         event.Skip();
     });
     apply_window_size();
+    CallAfter([this,results_splitter]{
+        results_splitter->SetSashPosition(std::max(FromDIP(100),results_splitter->GetClientSize().y-FromDIP(180)));
+    });
 }
 
 void MainFrame::apply_window_size()
@@ -437,9 +509,17 @@ void MainFrame::invalidate()
     update_buttons();
 }
 
-void MainFrame::set_settings(const lean::Settings& s)
+void MainFrame::set_settings(const lean::Settings& loaded)
 {
-    surface_->SetSelection(s.surface==lean::Surface::grid?1:0);
+    auto s = loaded;
+    // Older profiles may contain independent areas. Keep the active mode's area.
+    if (s.surface != lean::Surface::plane) {
+        s.x.minimum = s.grid.xmin; s.x.maximum = s.grid.xmax;
+        s.y.minimum = s.grid.ymin; s.y.maximum = s.grid.ymax;
+    }
+
+    advanced_=s;
+    surface_->SetSelection(static_cast<int>(s.surface));
     grid_=s.grid;subdivide_=s.subdivide;segment_length_=s.segment_length;z_error_=s.z_error;
     const double values[] = {s.x.minimum, s.x.maximum, s.x.offset_min, s.x.offset_max,
         s.y.minimum, s.y.maximum, s.y.offset_min, s.y.offset_max, s.source_up, s.drawing_z_max,
@@ -475,11 +555,15 @@ lean::Settings MainFrame::read_settings() const
         }
         return result;
     };
-    lean::Settings s;
-    s.surface=surface_->GetSelection()==1?lean::Surface::grid:lean::Surface::plane;
+    lean::Settings s=advanced_;
+    s.surface=static_cast<lean::Surface>(surface_->GetSelection());
     s.grid=grid_;s.subdivide=subdivide_;s.segment_length=segment_length_;s.z_error=z_error_;
     s.x = {numeric(x_min), numeric(x_max), numeric(x_low), numeric(x_high)};
     s.y = {numeric(y_min), numeric(y_max), numeric(y_low), numeric(y_high)};
+    if (s.grid.xmin != s.x.minimum || s.grid.xmax != s.x.maximum ||
+        s.grid.ymin != s.y.minimum || s.grid.ymax != s.y.maximum)
+        s.grid = lean::resize_grid(s.grid, s.grid.rows, s.grid.columns,
+                                  s.x.minimum, s.x.maximum, s.y.minimum, s.y.maximum);
     s.source_up = numeric(source_up);
     s.drawing_z_max = numeric(drawing_max);
     if (up_enabled_->GetValue()) s.override_up = numeric(override_up);
@@ -577,6 +661,13 @@ void MainFrame::calculate()
     try {
         auto completion = std::make_shared<Completion>();
         completion->settings = read_settings();
+        lean::validate_settings(completion->settings);
+        if(lean::needs_area_choice(*source_,completion->settings)){
+            wxArrayString choices;choices.Add("Correct inside only");choices.Add("Extend boundary values");choices.Add("Extend boundary slopes");
+            wxSingleChoiceDialog choice(this,"This job leaves the calibrated area. Choose one policy for the job.\nInside-only correction may add Z-only boundary transitions.","Outside calibrated area",choices);
+            choice.SetSelection(0);if(choice.ShowModal()!=wxID_OK)return;
+            advanced_.outside=static_cast<lean::Outside>(choice.GetSelection()+1);completion->settings.outside=advanced_.outside;
+        }
         completion->revision = revision_;
         completion->source = source_;
         completed_.reset();
@@ -612,21 +703,18 @@ void MainFrame::receive(wxThreadEvent& event)
     completed_ = completion;
     const auto& r = completed_->result;
     std::string diagnostics;
-    for (const auto& d : r.diagnostics)
-        diagnostics += (d.error ? "ERROR" : "NOTE") +
-            (d.line ? " | source line " + std::to_string(d.line) : "") + ": " + d.message + "\n\n";
     if (!r.source_z_levels.empty()) {
-        diagnostics += "Observed source Z values (up to 100 distinct): ";
+        diagnostics += "Job | NOTE | Observed source Z values (up to 100 distinct): ";
         for (double z : r.source_z_levels) diagnostics += lean::number(z) + " ";
         diagnostics += "\n";
     }
     if (r.x_min && r.y_min)
-        diagnostics += "\nSource XY bounds (all moves): X " + lean::number(*r.x_min) +
+        diagnostics += "Job | NOTE | Source XY bounds (all moves): X " + lean::number(*r.x_min) +
             " to " + lean::number(*r.x_max) + "; Y " + lean::number(*r.y_min) +
             " to " + lean::number(*r.y_max) + " mm.\n";
-    messages_->ChangeValue(text(diagnostics));
+    messages_->set_result(r,diagnostics);
+    changes_->set_result(std::shared_ptr<const lean::Result>(completed_, &completed_->result));
     if (r.success) {
-        changes_->set_result(std::shared_ptr<const lean::Result>(completed_, &completed_->result));
         auto output = lean::preview::mapped_code(r.output,r.output_sources);
         output_preview_->set_document(output);
         compare_output_->set_document(std::move(output));
@@ -639,11 +727,12 @@ void MainFrame::receive(wxThreadEvent& event)
             lean::number(*r.drawing_min) + " to " + lean::number(*r.drawing_max) + " mm";
         summary_->SetLabel(text(summary));
         notebook_->SetSelection(0);
-        SetStatusText(r.clamped ? "Ready to export. Review the clamped lines in Changes." :
+        SetStatusText(!lean::preview::diagnostic_rows(r).critical.empty() ? "Ready to export. Review warnings in Changes and Messages." :
                                  "Output validated. Ready to export to a new file.");
     } else {
         summary_->SetLabel(r.cancelled ? "Calculation cancelled." : "Calculation blocked. See Messages for the source line and reason.");
-        messages_->ShowPosition(0);
+        notebook_->SetSelection(0);
+        messages_->GotoPos(0);
         SetStatusText("No exportable output.");
     }
     update_buttons();
@@ -668,4 +757,24 @@ void MainFrame::export_file()
     } catch (const std::exception& error) {
         wxMessageBox(text(error.what()), "Export failed", wxOK | wxICON_ERROR, this);
     }
+}
+
+void MainFrame::inspect_line(std::size_t source_line,std::size_t output_line)
+{
+    if(!completed_)return;
+    messages_->show_source_line(source_line);
+    if(!source_line){SetStatusText("Job-level message; no source line applies.");return;}
+    const auto&r=completed_->result;
+    if(!r.success){notebook_->SetSelection(1);if(!input_preview_->show_line(source_line))SetStatusText("Source line is beyond the code preview limit.");return;}
+    if(!output_line){
+        if(r.output_sources.empty())output_line=source_line;
+        else {const auto it=std::lower_bound(r.output_sources.begin(),r.output_sources.end(),source_line);
+              if(it!=r.output_sources.end()&&*it==source_line)output_line=static_cast<std::size_t>(it-r.output_sources.begin())+1;}
+    }
+    if(!output_line){notebook_->SetSelection(1);input_preview_->show_line(source_line);return;}
+    notebook_->SetSelection(3);input_preview_->show_line(source_line);output_preview_->show_line(output_line);
+    compare_input_->show_line(source_line);const bool visible=compare_output_->show_line(output_line);
+    diff_preview_->show_line(output_line);sync_code_scroll(compare_output_,true,false);
+    SetStatusText(visible?wxString("Source line "+std::to_string(source_line)+" | Output line "+std::to_string(output_line)):
+                  wxString("Line is beyond the code preview limit; see Changes or the exported file."));
 }

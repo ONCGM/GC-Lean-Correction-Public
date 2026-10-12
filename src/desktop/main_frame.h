@@ -18,6 +18,7 @@ class wxStaticText;
 class wxTextCtrl;
 class ChangeList;
 class CodeView;
+class MessageView;
 
 class MainFrame final : public wxFrame {
 public:
@@ -41,6 +42,7 @@ private:
                *maximum_enabled_{}, *assumptions_{}, *skip_lifts_{};
     wxChoice* frequency_{};
     wxChoice* surface_{};
+    lean::Settings advanced_;
     lean::Grid grid_{lean::make_grid()};
     bool subdivide_{};
     double segment_length_{1}, z_error_{0.01};
@@ -48,7 +50,7 @@ private:
     wxButton *open_{}, *calculate_{}, *cancel_{}, *export_{};
     wxStaticText *path_label_{}, *summary_{}, *profile_label_{};
     wxNotebook* notebook_{};
-    wxTextCtrl* messages_{};
+    MessageView* messages_{};
     CodeView *input_preview_{}, *output_preview_{}, *compare_input_{},
              *compare_output_{}, *diff_preview_{};
     ChangeList* changes_{};
@@ -68,6 +70,7 @@ private:
     void open_file();
     void calculate();
     void receive(wxThreadEvent& event);
+    void inspect_line(std::size_t source_line,std::size_t output_line=0);
     void export_file();
     void sync_code_scroll(CodeView* source, bool vertical, bool horizontal);
     void load_profile();

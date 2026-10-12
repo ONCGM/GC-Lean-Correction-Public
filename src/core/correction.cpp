@@ -2,6 +2,7 @@
 #include "parser.h"
 #include "optimization.h"
 #include "subdivision.h"
+#include "planner.h"
 
 #include <algorithm>
 #include <charconv>
@@ -19,6 +20,9 @@ void valid_number(double value, const char* label)
 void validate_settings_impl(const Settings& s)
 {
     validate_grid(s.grid);
+    valid_number(s.clearance,"Clearance");valid_number(s.contact_z,"Contact reference");
+    if(s.clearance<0 || !std::isfinite(s.smoothing) || s.smoothing<0 || s.smoothing>1)
+        throw detail::Failure(0,"Clearance must be nonnegative and smoothing must be 0..1.");
     if(!std::isfinite(s.segment_length)||s.segment_length<0.000001||s.segment_length>1e9||!std::isfinite(s.z_error)||s.z_error<0.0001||s.z_error>1e9)
         throw detail::Failure(0,"Subdivision length must be 0.000001..1e9 mm and Z error 0.0001..1e9 mm.");
     for (const auto& axis : {s.x, s.y}) {
@@ -114,8 +118,10 @@ Result calculate(const Source& source, const Settings& settings, std::stop_token
     try {
         detail::check_cancel(stop);
         validate_settings(settings);
-        if(settings.surface==Surface::grid && !corners_confirmed(settings.grid))
+        if(settings.surface!=Surface::plane && !corners_confirmed(settings.grid))
             throw detail::Failure(0,"Inspect and confirm all four grid corners before calculating.");
+        if(settings.outside!=Outside::ask || settings.protect_travel || settings.surface==Surface::smooth)
+            return detail::plan(source,settings,stop);
         const auto mesh=settings.surface==Surface::grid?grid_triangles(settings.grid):std::vector<Triangle>{};
         const auto program = detail::parse(source.text, settings.assume_mm_absolute, stop);
         result.line_count = program.lines.size();
@@ -228,6 +234,7 @@ Result calculate(const Source& source, const Settings& settings, std::stop_token
 
 void validate_output(const Source& source, const Result& result, std::stop_token stop)
 {
+    if(result.planned) {detail::validate_plan(source,result,stop);return;}
     if(!result.output_sources.empty()) { detail::validate_subdivided(source,result,stop); return; }
     const auto input = detail::parse(source.text, true, stop);
     const auto output = detail::parse(result.output, true, stop);

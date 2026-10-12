@@ -30,10 +30,16 @@ struct Axis {
     double offset_max{};
 };
 
-enum class Surface { plane, grid };
+enum class Surface { plane, grid, smooth };
+enum class Outside { ask, inside_only, edge, slope };
 
 struct Settings {
     Surface surface{Surface::plane};
+    Outside outside{Outside::ask};
+    bool protect_travel{false};
+    double clearance{1}, contact_z{0};
+    bool local_influence{true};
+    double smoothing{0};
     Grid grid{make_grid()};
     bool subdivide{false};
     double segment_length{1};
@@ -55,6 +61,7 @@ struct Diagnostic {
     std::size_t line{}; // One-based source line; zero denotes a job-level message.
     bool error{};
     std::string message;
+    bool warning{}; // Actionable but exportable; error still blocks calculation.
 };
 
 struct Change {
@@ -72,6 +79,7 @@ struct Change {
     std::string reason;
     bool omitted{}; // Axis words suppressed; written_z is the held actual Z.
     bool generated{};
+    bool z_only{};
     double fraction{}; // Position along the original XY move for generated points.
 };
 
@@ -82,6 +90,7 @@ struct SkippedLift {
 };
 
 struct Result {
+    bool planned{};
     bool success{};
     bool cancelled{};
     std::string output;

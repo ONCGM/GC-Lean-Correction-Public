@@ -1,7 +1,47 @@
+## Messages and source navigation - 12 October 2026
+
+Messages spans the bottom of the right-side Changes/Input/Output/Diff area;
+drag its divider to resize it. Settings use the full left column.
+
+Entries read `Line 6 | WARNING | description` or `Job | NOTE | description`.
+Errors and warnings come first. Click a source-line link (or select its message
+with the keyboard and press Enter) to inspect that line. Success opens Diff;
+blocked calculations open Input. Long messages wrap and remain selectable.
+
+Changes includes a **Messages** column after **Result**. It repeats the relevant
+critical messages on every generated/endpoint row for that source line. Select
+a row to reveal the message below; double-click or press Enter to inspect code.
+Errors/warnings without numerical changes still appear as diagnostic rows.
+Unmet clearance and unknown initial travel are warnings; Z clamps are summarized
+per source line. Warnings remain exportable. Messages preview is bounded to
+200,000 bytes/10,000 entries; complete diagnostic data remains in the result/report.
+
+# Surface/travel update — 12 October 2026
+
+Use **Surface / travel options...** for outside-area policy, optional clearance,
+contact reference, local/global smooth influence and smoothing amount (0 exact,
+up to 1 regularized). Select **Smooth grid calibration** in the main selector.
+Stored grid measurements remain unchanged. Maximum/RMS residuals appear in Messages.
+
+Outside **Ask when needed** prompts once and retains the chosen policy in settings.
+Inside-only applies zero surface offset outside and inserts explicit Z-only steps
+at boundaries; overrides still apply. Edge extends nearest boundary values; slope
+extends nearest boundary tangents. Simple mode holds correction during a stroke,
+except inside-only area entries/exits, which apply/remove the held correction.
+
+Travel protection is off by default. When enabled, pre-lift to the largest contact
+reference + surface offset + clearance along the known travel, or configured pen-up
+height, whichever is higher. Maximum-Z conflicts remain exportable and are marked
+UNMET CLEARANCE. Unknown initial XY is explicitly unchecked. Inside-only provides
+no outside surface estimate. Generated G1 transitions require a positive source F.
+
+See [SURFACE-CHECKLIST.md](SURFACE-CHECKLIST.md) for demos and
+[SURFACE-IMPLEMENTATION.md](SURFACE-IMPLEMENTATION.md) for numerical bounds/limits.
+
 # Using surface compensation
 
 This development build processes one file locally. It does not connect to a
-controller or move a machine. Plane and linear-grid correction are available. Outside-area policies, feed overrides, and pen-up clearance are future work.
+controller or move a machine. Plane, linear-grid, and smooth-grid correction, outside-area policies, and optional pen-up clearance are available. Feed overrides remain future work.
 
 ## First run with the reference drawing
 
@@ -36,7 +76,7 @@ requested Z = source drawing Z (or its override) + offset
 ```
 
 Both X and Y maximums must exceed their minimums. All drawing moves must stay
-inside this rectangle. Travel while the source pen is up can go outside it.
+inside this rectangle unless an outside-area policy is selected. Travel protection is optional.
 
 **Source pen heights** classify the original file. A Z value within less than
 0.001 mm of Pen-up Z is up; a value at/below the drawing threshold is down.
@@ -47,11 +87,11 @@ Source classification always uses original Z, not the corrected height.
 The independent overrides replace the drawing base height or explicit pen-up
 Z commands. The optional minimum/maximum apply to corrected Z values, including
 an enabled pen-up override. Untouched original pen-up values are preserved.
-These controls do not check pen-up clearance over the surface.
+Enable optional pen-up clearance in Surface / travel options.
 
 **Continuous** evaluates every drawing endpoint, inserting Z if necessary.
 **Simple** changes only explicit drawing Z commands; later drawing moves hold
-that emitted height until another explicit Z command. Plane mode creates no new segments. Continuous grid mode splits drawing moves as described below.
+that emitted height until another explicit Z command. Plane mode can generate area-boundary transitions when an outside-area policy is active. Continuous grid mode splits drawing moves as described below.
 
 Changed Z words use four decimal places. A limit between representable values
 is moved inward before serialization so rounding cannot write beyond it.
@@ -70,7 +110,7 @@ source heights, optional overrides/limits, correction mode, import assumptions,
 and pen-lift optimization toggle. Numeric precision is preserved. Invalid or
 unsupported profiles are rejected before changing the current settings.
 Loading a valid profile invalidates the previous result; calculate again.
-Profile files use a versioned, flat JSON schema and are limited to 1 MiB. Version 2 adds grid measurements, archived points, and segmentation settings. Version-1 plane profiles remain readable; new profiles require the updated app.
+Profile files use a versioned, flat JSON schema and are limited to 1 MiB. Version 3 adds outside-area, clearance and smooth-fit options. Versions 1 and 2 remain readable; new profiles require the updated app.
 
 Open **Settings...** in the toolbar or Job menu for window width/height,
 default Diff scroll synchronization, and a startup calibration profile. Save
@@ -88,7 +128,9 @@ Save profile, not automatically.
 ## Calibration grid and uneven surfaces
 
 Select **Linear grid calibration**, then **Edit calibration grid...**. Plane
-settings and grid settings are independent and both are saved in a profile.
+offsets and grid measurements remain separate, but X/Y coordinate minima and maxima
+are shared across plane, linear grid and smooth grid modes and saved in profiles.
+Older profiles use their active compensation mode's area when loaded.
 A fresh grid has 2x2 points and zero offsets. Select points in the XY diagram
 or the row/column list. **Apply / confirm point** confirms the inspected point;
 editing and applying its values also confirms it. All four corners must be
@@ -105,7 +147,7 @@ boundary, and interior points may move without folding the grid. Unpinning
 adds gray dashed helper cells with heights extended from the corresponding
 boundary measurements. Helpers are recalculated, not saved as measurements.
 They do not enlarge the blue calibration scope; drawing outside that scope
-still blocks calculation. Re-pinning projects boundary points onto the scope
+uses the selected outside-area policy. Re-pinning projects boundary points onto the scope
 and clears confirmation for points whose coordinates change.
 
 **Resize / recover** changes rows/columns (2..16 each). Matching nominal
@@ -116,8 +158,10 @@ the old surface. A resize that would make restored geometry invalid is rejected.
 The archive is saved in the profile. **Undo grid edit** keeps the last 32 edits
 while the dialog is open. **Average neighbors** changes only the selected Z,
 using its immediate real neighbors including diagonals. Reset operations can
-be undone. **Reset to these bounds** creates a zero grid at the entered scope
-and archives the previous points; it does not rescale measurements silently.
+be undone. **Set bounds** applies the entered area, retaining measurements at matching nominal
+locations and archiving displaced points. New points inside the previous area are
+interpolated; new outside points start at zero and need confirmation. Measurements
+are never rescaled. Resize / recover and OK also apply pending bounds.
 Click OK to apply the edited grid to the job; Cancel discards dialog changes.
 Save a profile explicitly to retain the calibration after closing the app.
 
@@ -134,15 +178,15 @@ The Z-error target defaults to 0.01 mm and has a minimum of 0.0001 mm. Linear
 triangle pieces are already exact before output rounding; the target checks
 serialized height error rather than introducing surface smoothing. Z clamps
 remain exportable and appear on every affected generated/endpoint record.
-**Simple** mode still corrects only explicit drawing Z commands and does not
-split moves. Subdivision controls apply only to continuous grid mode.
+**Simple** mode holds correction between explicit drawing Z commands, with
+inside-only entry/exit transitions when needed. Smooth Continuous mode automatically subdivides to the Z-error tolerance; optional maximum-length subdivision also applies.
 
 For a move requiring splits, keep operations such as M3 and mode declarations
 on separate lines; the subdivided move may contain G1, XYZ, F, N and comments.
 A mixed-operation block is rejected with its source line rather than reordered.
 Pen-lift optimization remains available and is applied before subdivision.
 
-Changes and schema-2 JSON reports distinguish generated segments from endpoint
+Changes and schema-3 JSON reports distinguish generated segments from endpoint
 changes, record position along the source move, and map every output line to
 its source. Diff and synchronized scrolling use that mapping. Existing plane
 G-code output is unchanged. See GRID-CHECKLIST.md for the bundled GUI checks.
@@ -228,8 +272,8 @@ line (or its final change at the end). Preview and scrollbar limits still apply.
 Turn the toggle off for independent scrolling; turning it on aligns to Input.
 The separate Input and Output tabs are not linked by this toggle.
 
-**Messages** appears only at bottom left, below the settings, with a draggable
-horizontal divider. Settings scroll independently on smaller windows.
+**Messages** spans the bottom of the results section, below Changes/Input/Output/Diff,
+with a draggable three-dot divider. Settings scroll independently on smaller windows.
 Ctrl+O opens, F5 calculates, and Ctrl+S exports. The left/right divider and
 result columns can be resized. Save calibration explicitly as a profile and
 choose a startup profile in Settings to reuse it between runs.
@@ -238,3 +282,6 @@ The default outer size is 1080x720 pixels, editable in Settings. If either dimen
 the usable area of the display under the pointer, the window starts at 85% of
 that area's width and height, centered there. The usable area excludes the
 taskbar; the minimum size also adapts so it cannot defeat this fallback.
+
+Load profile, Save profile and Load example calibration are on the top row beside
+the file and calculation buttons.

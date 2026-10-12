@@ -228,8 +228,13 @@ std::vector<double> grid_crossings(const std::vector<Triangle> &triangles, doubl
 }
 Grid resize_grid(const Grid &old, std::size_t rows, std::size_t cols)
 {
+    return resize_grid(old, rows, cols, old.xmin, old.xmax, old.ymin, old.ymax);
+}
+Grid resize_grid(const Grid &old, std::size_t rows, std::size_t cols,
+                 double xmin, double xmax, double ymin, double ymax)
+{
     validate_grid(old);
-    auto g = make_grid(rows, cols, old.xmin, old.xmax, old.ymin, old.ymax);
+    auto g = make_grid(rows, cols, xmin, xmax, ymin, ymax);
     g.pinned = old.pinned;
     g.archived = old.archived;
     const auto triangles = grid_triangles(old);
@@ -258,7 +263,8 @@ Grid resize_grid(const Grid &old, std::size_t rows, std::size_t cols)
             p = *archived;
             g.archived.erase(archived);
         }
-        else
+        else if (p.x >= old.xmin && p.x <= old.xmax &&
+                 p.y >= old.ymin && p.y <= old.ymax)
             p.z = grid_offset(triangles, p.x, p.y);
         p.nominal_x = nx;
         p.nominal_y = ny;
