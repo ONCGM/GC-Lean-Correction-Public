@@ -4,6 +4,7 @@
 #include "subdivision.h"
 #include "planner.h"
 #include "compatibility.h"
+#include "feeds.h"
 
 #include <algorithm>
 #include <charconv>
@@ -20,6 +21,9 @@ void valid_number(double value, const char* label)
 
 void validate_settings_impl(const Settings& s)
 {
+    for (const auto& f : {s.drawing_feed,s.travel_feed,s.lowering_feed,s.lifting_feed,s.z_speed_limit})
+        if(f && (!std::isfinite(*f) || *f<0.0001 || *f>1e9))
+            throw detail::Failure(0,"Enabled feeds and Z speed limit must be 0.0001..1e9 mm/min.");
     if (!std::isfinite(s.arc_tolerance) || s.arc_tolerance < 0.000001 || s.arc_tolerance > 10)
         throw detail::Failure(0, "Arc XY tolerance must be 0.000001..10 mm.");
     if (!std::isfinite(s.servo_up) || !std::isfinite(s.servo_down) ||
@@ -125,6 +129,7 @@ Result calculate(const Source& source, const Settings& settings, std::stop_token
     try {
         detail::check_cancel(stop);
         validate_settings(settings);
+        if (detail::feeds_enabled(settings)) return detail::with_feeds(source,settings,stop);
         if (settings.convert_paths || settings.servo_pen)
             return detail::compatible(source, settings, stop);
         if(settings.surface!=Surface::plane && !corners_confirmed(settings.grid))
@@ -244,6 +249,7 @@ Result calculate(const Source& source, const Settings& settings, std::stop_token
 
 void validate_output(const Source& source, const Result& result, std::stop_token stop)
 {
+    if (result.feed_settings) { detail::validate_feeds(source,result,stop); return; }
     if (result.compatibility_settings) { detail::validate_compatible(source, result, stop); return; }
     if(result.planned) {detail::validate_plan(source,result,stop);return;}
     if(!result.output_sources.empty()) { detail::validate_subdivided(source,result,stop); return; }

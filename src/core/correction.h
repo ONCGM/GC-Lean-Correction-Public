@@ -60,6 +60,8 @@ struct Settings {
     double arc_tolerance{0.01}; // Maximum XY chord error in mm.
     bool servo_pen{false}; // Preserve M3/S; never invent Z for servo-only files.
     double servo_up{180}, servo_down{90};
+    std::optional<double> drawing_feed, travel_feed, lowering_feed, lifting_feed;
+    std::optional<double> z_speed_limit; // Component speed, mm/min, on final emitted geometry.
 };
 
 struct Diagnostic {
@@ -95,6 +97,15 @@ struct SkippedLift {
 };
 
 struct Result {
+    struct FeedChange {
+        std::size_t source_line{}, output_line{};
+        std::string category;
+        std::optional<double> original_feed;
+        std::optional<double> written_feed;
+        bool rapid_converted{}, z_limited{}, restored{};
+    };
+    std::vector<FeedChange> feed_changes;
+    std::shared_ptr<const Settings> feed_settings;
     std::shared_ptr<const Settings> compatibility_settings; // Replay original input before export.
     bool planned{};
     bool success{};

@@ -63,3 +63,7 @@ M03 S250 is pen up; M03 S90 is pen down. No Z words occur. The compatibility
 regression verifies byte-identical decoded output, pauses/feeds, no invented Z,
 export/report creation, input preservation and overwrite protection. Exporter
 identity is unknown; this is not claimed as a Line & Form fixture.
+
+## Confirmed Line & Form provenance - 13 October 2026
+
+Owner supplied Downloads/cube-shade.gcode and confirmed it is uncompensated Line & Form output with export-configurable Z targets. SHA-256 663D1BFB38C2EEAD7ED5D335FA56238B68A9DE43F78A5A0B2DB9210D0DFF4ED0 matches existing cube-shade.gcode exactly; no duplicate retained. Source up/down are Z0/Z-6, drawing/travel/lower/lift feeds are 2000/6000/300/900 mm/min. feed_contract covers category overrides and unchanged compensated XYZ.

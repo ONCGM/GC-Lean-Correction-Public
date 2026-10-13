@@ -1,3 +1,7 @@
+# Feed controls - 13 October 2026
+
+See [FEED-CONTROLS.md](FEED-CONTROLS.md) for the new optional feed overrides and Z-speed limit. Release build and all eight automated test groups passed; GUI checks remain pending. This supersedes older notes that feed controls are future work.
+
 # Compatibility update - 13 October 2026
 
 See [COMPATIBILITY.md](COMPATIBILITY.md) for the new pen-control picker, servo-only handling, relative moves and tolerance-bounded arcs. Release build and all seven automated test groups passed; manual GUI checks remain pending. This supersedes the older note that these features are only planned.

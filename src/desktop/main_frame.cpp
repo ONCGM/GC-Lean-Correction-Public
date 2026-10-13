@@ -6,6 +6,7 @@
 #include "grid_dialog.h"
 #include "surface_dialog.h"
 #include "compatibility_dialog.h"
+#include "feed_dialog.h"
 #include "core/surface.h"
 #include <wx/choicdlg.h>
 #include "io/files.h"
@@ -239,6 +240,9 @@ MainFrame::MainFrame()
     auto* compatibility=new wxButton(settings_panel,wxID_ANY,"G-code compatibility...");
     left->Add(compatibility,0,wxEXPAND|wxLEFT|wxRIGHT|wxBOTTOM,8);
     compatibility->Bind(wxEVT_BUTTON,[this](wxCommandEvent&){try{CompatibilityDialog dialog(this,read_settings());if(dialog.ShowModal()==wxID_OK){advanced_=dialog.settings();invalidate();}}catch(const std::exception&e){wxMessageBox(text(e.what()),"G-code options",wxOK|wxICON_ERROR,this);}});
+    auto* feeds=new wxButton(settings_panel,wxID_ANY,"Feed controls...");
+    left->Add(feeds,0,wxEXPAND|wxLEFT|wxRIGHT|wxBOTTOM,8);
+    feeds->Bind(wxEVT_BUTTON,[this](wxCommandEvent&){try{FeedDialog dialog(this,read_settings());if(dialog.ShowModal()==wxID_OK){advanced_=dialog.settings();invalidate();}}catch(const std::exception&e){wxMessageBox(text(e.what()),"Feed controls",wxOK|wxICON_ERROR,this);}});
     surface_->Bind(wxEVT_CHOICE,[this](wxCommandEvent&){invalidate();});
     edit_grid->Bind(wxEVT_BUTTON,[this](wxCommandEvent&){
         try {
@@ -730,7 +734,7 @@ void MainFrame::receive(wxThreadEvent& event)
         const std::string summary =
             std::to_string(r.replaced) + " Z words written | " + std::to_string(r.inserted) +
             " Z words added | " + std::to_string(r.clamped) + " clamped | " +
-            std::to_string(r.skipped_lifts.size()) + " pen lifts skipped | " + std::to_string(r.generated_moves) + " segments added\nDrawing Z: " +
+            std::to_string(r.skipped_lifts.size()) + " pen lifts skipped | " + std::to_string(r.generated_moves) + " segments added | " + std::to_string(r.feed_changes.size()) + " feed edits\nDrawing Z: " +
             (r.drawing_min && r.drawing_max ? lean::number(*r.drawing_min) + " to " + lean::number(*r.drawing_max) + " mm"
                                           : "not applicable (servo-only input)");
         summary_->SetLabel(text(summary));

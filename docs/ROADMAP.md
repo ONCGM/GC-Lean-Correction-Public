@@ -222,3 +222,13 @@ picker and configurable M03 S values. Servo commands stay unchanged; no Z is
 invented for servo-only files. Z-axis mode leaves unrelated M03/S alone.
 See COMPATIBILITY.md for supported arc forms, limits and verification. The
 owner-supplied Joao servo fixture is covered; real Line & Form output is pending.
+
+
+## Feed controls delivered - 13 October 2026
+
+TODO 10 is implemented: optional drawing/travel/lowering/lifting overrides,
+final-geometry Z component limits, controlled G0-to-G1 conversion and modal
+feed/motion restoration. All controls default off. Profiles are schema 5 with
+v1-v4 migration. Release and all eight CTest groups passed. See FEED-CONTROLS.md.
+The owner confirmed the existing cube-shade fixture's Line & Form provenance.
+Next implementation is multiple files and saved jobs; not started this session.

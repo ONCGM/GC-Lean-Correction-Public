@@ -145,7 +145,7 @@ int main(int argc,char** argv) {
         const auto json=profiles::serialize({"compatibility",saved});
         require(profiles::serialize(profiles::parse(json))==json,"Profile lost compatibility options");
         auto v3=json;auto a=v3.find(",\n  \"convert_paths\"");auto b=v3.find(",\n  \"grid_rows\"",a);v3.erase(a,b-a);
-        v3.replace(v3.find("\"schema_version\":4"),18,"\"schema_version\":3");
+        v3.replace(v3.find("\"schema_version\":5"),18,"\"schema_version\":3");
         const auto old=profiles::parse(v3);require(!old.settings.servo_pen && !old.settings.convert_paths,"v3 defaults changed");
         std::stop_source cancel;cancel.request_stop();
         require(calculate(decode(header),s,cancel.get_token()).cancelled,"Cancellation ignored");

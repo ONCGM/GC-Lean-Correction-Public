@@ -64,6 +64,11 @@ std::string make_report(const Source& source, const Settings& s, const Result& r
         << ",\"local_influence\":" << s.local_influence << ",\"smoothing\":" << s.smoothing;
     out << ",\n    \"convert_paths\":" << s.convert_paths << ",\"arc_tolerance\":" << s.arc_tolerance
         << ",\"servo_pen\":" << s.servo_pen << ",\"servo_up\":" << s.servo_up << ",\"servo_down\":" << s.servo_down;
+    out << ",\n    \"drawing_feed\":"; optional(out,s.drawing_feed);
+    out << ",\"travel_feed\":"; optional(out,s.travel_feed);
+    out << ",\"lowering_feed\":"; optional(out,s.lowering_feed);
+    out << ",\"lifting_feed\":"; optional(out,s.lifting_feed);
+    out << ",\"z_speed_limit\":"; optional(out,s.z_speed_limit);
     out << ",\n    \"grid\":{\"rows\":"<<s.grid.rows<<",\"columns\":"<<s.grid.columns
         <<",\"xmin\":"<<s.grid.xmin<<",\"xmax\":"<<s.grid.xmax<<",\"ymin\":"<<s.grid.ymin<<",\"ymax\":"<<s.grid.ymax<<",\"pinned\":"<<s.grid.pinned<<",\"points\":[";
     for(std::size_t i=0;i<s.grid.points.size();++i){if(i)out<<',';const auto&p=s.grid.points[i];out<<"{\"nominal_x\":"<<p.nominal_x<<",\"nominal_y\":"<<p.nominal_y<<",\"x\":"<<p.x<<",\"y\":"<<p.y<<",\"offset\":"<<p.z<<",\"measured\":"<<p.measured<<",\"confirmed\":"<<p.confirmed<<'}';}
@@ -116,6 +121,15 @@ std::string make_report(const Source& source, const Settings& s, const Result& r
             << ",\"written_z\":" << c.written_z << ",\"inserted\":" << c.inserted
             << ",\"clamped\":" << c.clamped << ",\"drawing\":" << c.drawing
             << ",\"omitted\":" << c.omitted << ",\"generated\":"<<c.generated<<",\"z_only\":"<<c.z_only<<",\"move_fraction\":"<<c.fraction<<",\"reason\":" << quote(c.reason) << '}';
+    }
+    out << "\n  ],\n  \"feed_changes\":[";
+    for(std::size_t i=0;i<r.feed_changes.size();++i) {
+        const auto& c=r.feed_changes[i];if(i)out<<',';
+        out << "\n    {\"source_line\":" << c.source_line << ",\"output_line\":" << c.output_line
+            << ",\"category\":" << quote(c.category) << ",\"original_modal_feed\":";
+        optional(out,c.original_feed);out << ",\"written_modal_feed\":";optional(out,c.written_feed);
+        out << ",\"rapid_converted\":" << c.rapid_converted << ",\"z_limited\":" << c.z_limited
+            << ",\"restored\":" << c.restored << '}';
     }
     return out.str() + "\n  ]\n}\n";
 }

@@ -279,7 +279,7 @@ Result compatible(const Source& source, const Settings& s, std::stop_token stop)
             if(l.x) {r.x_min=std::min(r.x_min.value_or(*l.x),*l.x);r.x_max=std::max(r.x_max.value_or(*l.x),*l.x);}
             if(l.y) {r.y_min=std::min(r.y_min.value_or(*l.y),*l.y);r.y_max=std::max(r.y_max.value_or(*l.y),*l.y);}
         }
-        r.diagnostics.push_back({0,false,"Servo-only input: M03/S, pauses and feeds preserved. No Z compensation, clearance, height overrides or lift optimization applied because the source contains no Z."});
+        r.diagnostics.push_back({0,false,"Servo-only input: M03/S and pauses preserved. Source feeds are retained unless optional feed controls are enabled. No Z compensation, clearance, height overrides or lift optimization applied because the source contains no Z."});
     } else {
         auto inner=s; inner.convert_paths=false; inner.servo_pen=false;
         // Servo pen state changes remain barriers to the existing lift optimizer.

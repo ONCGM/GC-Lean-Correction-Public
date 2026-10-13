@@ -16,7 +16,7 @@ Open **G-code compatibility...** in the left settings column.
   Modal S is supported: S can be established before M3; after M3, S-only changes
   update the pen state. Comments and dwell commands remain intact.
 - Servo-only input receives no invented Z, compensation, clearance, overrides or
-  lift optimization. With path conversion off, supported source stays byte-for-byte
+  lift optimization. With path conversion and feed overrides off, supported source stays byte-for-byte
   identical after decoding. The exported report identifies the no-Z behavior.
 - If servo pen mode is selected and the source contains Z, the source Z profile
   is used for compensation and servo/Z states must agree during XY moves. Z-only
@@ -77,3 +77,7 @@ Arc semantics reference: https://www.linuxcnc.org/docs/2.8/html/gcode/g-code.htm
 4. For existing Z jobs select Z axis; M03/S remains unrelated. Arc/relative jobs
    require path conversion and known initial positions. Review mapped Diff and
    per-arc conversion messages before any owner-run physical test.
+
+Update: feed controls are now available; see FEED-CONTROLS.md. The owner confirmed
+Downloads/cube-shade.gcode is Line & Form output and matches the existing fixture.
+The earlier missing-Line-&-Form coverage note is superseded.

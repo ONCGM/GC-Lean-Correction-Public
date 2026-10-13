@@ -1,3 +1,26 @@
+# Feed-control checkpoint - 13 October 2026
+
+Owner authorized current next item 1 (TODO 10): drawing/travel/lowering/lifting
+feeds, optional Z component-speed cap and restoration. Working tree was clean at
+start. Code, UI, tests and docs saved before building per the continuing preference.
+
+Implemented a final feed pass after the validated compensation/compatibility
+pipeline. It preserves XYZ, converts controlled G0 to G1, restores source modal
+feeds/motion, uses corrected segment geometry for Z caps, and records per-line
+feed changes. Feed controls dialog and schema-5 profiles (v1-4 readable) added.
+Export replays the original source with captured settings, including feed edits.
+
+Owner's Downloads/cube-shade.gcode is confirmed Line & Form output, with up Z0 /
+down Z-6. SHA-256 663D1BFB38C2EEAD7ED5D335FA56238B68A9DE43F78A5A0B2DB9210D0DFF4ED0
+matches the existing tests/fixtures/cube-shade.gcode; no duplicate kept. Added
+feed_contract with category/restoration, cap geometry, optimization, generated
+segments, servo-only, real Line & Form, persistence and tamper/cancellation cases.
+
+Validation: Release build and all eight CTest groups passed (eight feed-specific cases). Debug/ASan not rerun. See
+FEED-CONTROLS.md for semantics and bundled owner checks. No GUI/physical checks
+claimed. Changes uncommitted; keep Git local, no push. Multiple files/jobs and
+responsiveness/packaging remain future work.
+
 # Compatibility checkpoint - 13 October 2026
 
 1b implementation and tests saved before building, per owner. Previous 1a edits

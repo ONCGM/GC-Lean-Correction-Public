@@ -128,7 +128,7 @@ valid coordinate typo cannot be identified without the intended drawing.
 - [x] Add opt-in G91 conversion with known starting coordinates and absolute output.
 - [x] Add G17 G2/G3, incremental I/J and signed R conversion (default XY tolerance 0.01 mm).
 - [x] Add the owner-supplied servo-only Joao fixture (S250 up / S90 down), unchanged.
-- [ ] Add suitable real Line & Form output when supplied; exporter identity of Joao is unknown.
+- [x] Owner confirmed Downloads/cube-shade.gcode as Line & Form output; its hash matches the existing cube-shade fixture. Joao exporter remains unknown.
 - [x] Add explicit servo pen-control support for M03 S<value>, e.g. M03 S180
       for up and M03 S90 for down. Make these values configurable; do not
       silently interpret ordinary spindle commands as pen moves.
@@ -146,9 +146,13 @@ See COMPATIBILITY.md. Owner GUI/physical checks remain pending.
 
 ## 10. Add feed controls
 
-- [ ] Add optional drawing, travel, lowering, and lifting feed overrides.
-- [ ] Add an optional Z component-speed limit for combined moves.
-- [ ] Restore modal feeds correctly between movement categories.
+- [x] Add optional drawing, travel, lowering, and lifting feed overrides.
+- [x] Add an optional Z component-speed limit for combined moves.
+- [x] Restore modal feeds correctly between movement categories (including G0/G1 restoration).
+
+Implemented 13 October 2026. Release build and all eight CTest groups passed.
+Feed controls default off and are saved in schema-5 profiles; versions 1-4 remain readable.
+Owner GUI/physical checks are bundled in FEED-CONTROLS.md and remain pending.
 
 ## 11. Support multiple files and saved jobs
 
@@ -185,7 +189,7 @@ These are not required implementation steps for the current slice.
 - [ ] Insert individual grid rows/columns and arbitrary measurement points.
 - [ ] Automatically fit a plane from measurements.
 - [ ] Combine a slope plane with grid residual corrections.
-- Servo M03 S support is now planned under 9b (item 1b), not deferred.
+- Servo M03 S support is implemented under 9b (item 1b).
 - [ ] Support broader coordinate transforms, inch workflows, and inverse-time feeds.
 - [ ] Add advanced 3D preview, drawing editing, and projected XY-speed preservation.
 - [ ] Consider machine control, streaming, and automated probing only under a
