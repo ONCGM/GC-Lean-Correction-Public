@@ -105,13 +105,44 @@ Owner GUI checks are bundled in GRID-CHECKLIST.md and remain pending.
 
 Implementation is complete; owner GUI checks are in SURFACE-CHECKLIST.md.
 
-## 9. Expand G-code compatibility
+## 9a. G-code reliability (next-work item 1a)
 
-- [ ] Add deliberate support for relative coordinates.
-- [ ] Add explicit arc handling/conversion with a stated tolerance.
-- [ ] Add more real exporter fixtures, including suitable Line & Form output.
-- [ ] Keep diagnostics clear for unsupported commands and coordinate
+- [x] Preserve original XY words, omissions, endpoints and movement order;
+      change Z only. Never silently repair, rescale or reorder XY.
+- [x] Diagnose repeated X/Y words at the source line: suggest removing matching
+      duplicates after review; require the intended coordinate for conflicts.
+- [x] Warn when initial XY travel starts from an unknown controller position.
+- [x] Give an actionable missing-XY diagnostic without inventing coordinates.
+- [x] Reject unknown initial combined XY/Z transitions consistently in both pipelines.
+- [x] Add regression coverage for XY spelling, omitted axes, zero-distance moves,
+      source immutability and export tampering.
+- [x] Saved edits first, then built Release and passed all six CTest groups.
+
+Existing surface subdivision stays on the original straight XY segment with its
+original endpoints; clearance adds Z-only moves. Existing redundant-lift
+optimization remains opt-in. These are not XY repair features. A syntactically
+valid coordinate typo cannot be identified without the intended drawing.
+
+## 9b. G-code compatibility (next-work item 1b)
+
+- [x] Add opt-in G91 conversion with known starting coordinates and absolute output.
+- [x] Add G17 G2/G3, incremental I/J and signed R conversion (default XY tolerance 0.01 mm).
+- [x] Add the owner-supplied servo-only Joao fixture (S250 up / S90 down), unchanged.
+- [ ] Add suitable real Line & Form output when supplied; exporter identity of Joao is unknown.
+- [x] Add explicit servo pen-control support for M03 S<value>, e.g. M03 S180
+      for up and M03 S90 for down. Make these values configurable; do not
+      silently interpret ordinary spindle commands as pen moves.
+- [x] Specify servo input/output behavior, mixed servo/Z input and unknown S
+      handling; preserve XY and report unsupported/ambiguous pen states.
+- [x] Cover servo transitions, repeated states, comments, pauses, modal S,
+      source/output mapping and export validation with regression fixtures.
+- [x] Keep diagnostics clear for unsupported commands and coordinate
       transformations as support expands.
+
+Implemented 13 October 2026; Release build and all seven CTest groups passed.
+The pen-control picker keeps M03/S unrelated in Z-axis mode. Servo pen mode
+preserves commands and never invents Z; mixed servo/Z must agree during XY.
+See COMPATIBILITY.md. Owner GUI/physical checks remain pending.
 
 ## 10. Add feed controls
 
@@ -154,7 +185,7 @@ These are not required implementation steps for the current slice.
 - [ ] Insert individual grid rows/columns and arbitrary measurement points.
 - [ ] Automatically fit a plane from measurements.
 - [ ] Combine a slope plane with grid residual corrections.
-- [ ] Support dedicated servo/spindle pen-control dialects.
+- Servo M03 S support is now planned under 9b (item 1b), not deferred.
 - [ ] Support broader coordinate transforms, inch workflows, and inverse-time feeds.
 - [ ] Add advanced 3D preview, drawing editing, and projected XY-speed preservation.
 - [ ] Consider machine control, streaming, and automated probing only under a

@@ -1,4 +1,5 @@
 #include "surface.h"
+#include "compatibility.h"
 #include "parser.h"
 #include <algorithm>
 #include <cmath>
@@ -282,6 +283,7 @@ bool needs_area_choice(const Source &source, const Settings &s)
 {
     if (s.outside != Outside::ask)
         return false;
+    if (s.convert_paths || s.servo_pen) return detail::compatible_needs_area_choice(source,s);
     const double xmin = s.surface == Surface::plane ? s.x.minimum : s.grid.xmin,
                  xmax = s.surface == Surface::plane ? s.x.maximum : s.grid.xmax,
                  ymin = s.surface == Surface::plane ? s.y.minimum : s.grid.ymin,

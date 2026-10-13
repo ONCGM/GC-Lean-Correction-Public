@@ -64,6 +64,7 @@ Result plan(const Source &source, const Settings &s, std::stop_token stop)
     r.planned = true;
     const auto p = parse(source.text, s.assume_mm_absolute, stop);
     r.line_count = p.lines.size();
+    r.diagnostics = p.diagnostics;
     SurfaceModel surface(s, stop);
     if (s.surface == Surface::smooth)
         r.diagnostics.push_back(
@@ -100,7 +101,7 @@ Result plan(const Source &source, const Settings &s, std::stop_token stop)
         r.output_sources.push_back(n);
     };
     std::optional<double> emitted, feed, held_correction;
-    bool previous_down = false;
+    std::optional<bool> previous_down;
     // Preserve the existing same-coordinate lift optimization through a source-sized
     // endpoint pass, then keep its omission decisions during expanded planning.
     Result optimized;
@@ -147,11 +148,11 @@ Result plan(const Source &source, const Settings &s, std::stop_token stop)
         const bool up = std::abs(*l.z - s.source_up) < 0.001, down = *l.z <= s.drawing_z_max;
         if (!up && !down)
             throw Failure(n, "Source Z is neither pen-up nor at/below drawing threshold.");
-        if ((l.has_x || l.has_y) && l.has_z && (!i || down != previous_down))
+        if ((l.has_x || l.has_y) && l.has_z && (!previous_down || down != *previous_down))
             throw Failure(n, "Combined XY and pen-up/down transition is unsupported. Use separate "
                              "lift/lower commands.");
         if (down && (!l.x || !l.y))
-            throw Failure(n, "Drawing needs known X and Y.");
+            throw Failure(n, "Drawing needs known X and Y. Establish the intended X and Y while the pen is up before lowering; no XY repair was applied.");
         if (down && l.motion == 0)
             throw Failure(n, "Rapid G0 while pen-down is unsupported.");
         if (l.x)

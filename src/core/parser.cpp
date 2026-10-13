@@ -59,6 +59,11 @@ std::vector<Word> lex(std::string_view text, std::size_t line_number)
 }
 } // namespace
 
+std::vector<Word> tokenize(std::string_view text, std::size_t source_line)
+{
+    return lex(text, source_line);
+}
+
 void check_cancel(std::stop_token stop)
 {
     if (stop.stop_requested()) throw Failure(0, "Calculation cancelled.");
@@ -84,6 +89,7 @@ Program parse(std::string_view text, bool allow_assumptions, std::stop_token sto
         if (program.lines.size() >= 250'000)
             throw Failure(0, "Input exceeds the supported 250,000 text lines.");
         const auto line_number = program.lines.size() + 1;
+        const auto start_x = x, start_y = y;
         const auto next = text.find_first_of("\r\n", offset);
         const auto end = next == std::string_view::npos ? text.size() : next;
         auto after = end;
@@ -108,7 +114,18 @@ Program parse(std::string_view text, bool allow_assumptions, std::stop_token sto
             line.insert_at = word.end;
             if (word.letter != 'G' && word.letter != 'M') {
                 auto& duplicate = seen[static_cast<std::size_t>(word.letter - 'A')];
-                if (duplicate) throw Failure(line_number, "Repeated word letter on one line.");
+                if (duplicate) {
+                    if (word.letter == 'X' || word.letter == 'Y') {
+                        const auto* first = find_word(line, word.letter);
+                        const std::string axis(1, word.letter);
+                        throw Failure(line_number, "Repeated word letter on one line: " + axis +
+                            (first->value == word.value
+                                ? ". Matching values; suggested fix: review this block and keep one " + axis + " word."
+                                : ". Conflicting coordinates; choose the intended " + axis + " in the source/exporter. The intended path cannot be inferred.") +
+                            " No XY repair was applied.");
+                    }
+                    throw Failure(line_number, "Repeated word letter on one line.");
+                }
                 duplicate = true;
             }
             if (word.letter == 'G' || word.letter == 'M') {
@@ -187,6 +204,11 @@ Program parse(std::string_view text, bool allow_assumptions, std::stop_token sto
             moved = true;
         }
         line.x = x; line.y = y; line.z = z; line.motion = motion;
+        if ((line.has_x || line.has_y) && (!start_x || !start_y))
+            program.diagnostics.push_back({line_number, false,
+                "XY START UNKNOWN: this move depends on the controller's initial position; "
+                "its full XY path cannot be verified. Establish the intended starting position "
+                "before running. No starting coordinate or XY repair was invented.", true});
         program.lines.push_back(std::move(line));
         ended = ended || program_end;
     }

@@ -53,3 +53,13 @@ synthetic linear-grid export with a 3x3 grid over 0..10 XY, center offset +5,
 clearance 1, contact reference 0, boundary-value extension and maximum Z4.
 Source line 6 needs Z6 but writes Z4, with a pre-lift before XY travel.
 The preview regression checks unchanged output and warning links on lines 3/6.
+
+## Owner servo-only sample - 13 October 2026
+
+servo-joao.gcode is an unchanged copy of the owner-supplied
+D:\C-Desktop\Plotter gcode\1Joao54_0001.gcode (49,079 bytes).
+SHA-256: 8929442B501A7CF1B6D628666DAC9A6DFA488DDDC05E02D12871C37214B5FF35.
+M03 S250 is pen up; M03 S90 is pen down. No Z words occur. The compatibility
+regression verifies byte-identical decoded output, pauses/feeds, no invented Z,
+export/report creation, input preservation and overwrite protection. Exporter
+identity is unknown; this is not claimed as a Line & Form fixture.

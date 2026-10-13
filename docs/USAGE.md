@@ -1,3 +1,23 @@
+# Compatibility update - 13 October 2026
+
+See [COMPATIBILITY.md](COMPATIBILITY.md) for the new pen-control picker, servo-only handling, relative moves and tolerance-bounded arcs. Release build and all seven automated test groups passed; manual GUI checks remain pending. This supersedes the older note that these features are only planned.
+
+# Reliability update - 12 October 2026 (Release verified)
+
+Correction preserves original XY words and endpoints. Existing surface splits
+follow the original straight segments; this does not repair a drawing. Duplicate
+X/Y words stop calculation with a source-line explanation and, for matching
+values, a suggestion to review the block and retain one word. Conflicting values
+require an intended coordinate from the owner/exporter. Nothing is autofixed.
+Missing XY before drawing also blocks calculation with a positioning suggestion.
+Initial XY travel has an unknown starting point and now produces a source-line
+warning in either pipeline; output remains available if otherwise valid.
+Establish the intended machine position before running it.
+
+Servo M03 S pen-state interpretation, relative coordinates and arcs are planned
+under compatibility item 1b; they are not implemented by this reliability edit.
+M3/S remains ordinary pass-through metadata and does not establish source Z.
+
 ## Messages and source navigation - 12 October 2026
 
 Messages spans the bottom of the right-side Changes/Input/Output/Diff area;

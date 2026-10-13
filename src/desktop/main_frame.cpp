@@ -5,6 +5,7 @@
 #include "settings_dialog.h"
 #include "grid_dialog.h"
 #include "surface_dialog.h"
+#include "compatibility_dialog.h"
 #include "core/surface.h"
 #include <wx/choicdlg.h>
 #include "io/files.h"
@@ -235,6 +236,9 @@ MainFrame::MainFrame()
     auto* options=new wxButton(settings_panel,wxID_ANY,"Surface / travel options...");
     left->Add(options,0,wxEXPAND|wxLEFT|wxRIGHT|wxBOTTOM,8);
     options->Bind(wxEVT_BUTTON,[this](wxCommandEvent&){try{SurfaceDialog dialog(this,read_settings());if(dialog.ShowModal()==wxID_OK){advanced_=dialog.settings();invalidate();}}catch(const std::exception&e){wxMessageBox(text(e.what()),"Surface options",wxOK|wxICON_ERROR,this);}});
+    auto* compatibility=new wxButton(settings_panel,wxID_ANY,"G-code compatibility...");
+    left->Add(compatibility,0,wxEXPAND|wxLEFT|wxRIGHT|wxBOTTOM,8);
+    compatibility->Bind(wxEVT_BUTTON,[this](wxCommandEvent&){try{CompatibilityDialog dialog(this,read_settings());if(dialog.ShowModal()==wxID_OK){advanced_=dialog.settings();invalidate();}}catch(const std::exception&e){wxMessageBox(text(e.what()),"G-code options",wxOK|wxICON_ERROR,this);}});
     surface_->Bind(wxEVT_CHOICE,[this](wxCommandEvent&){invalidate();});
     edit_grid->Bind(wxEVT_BUTTON,[this](wxCommandEvent&){
         try {
@@ -314,8 +318,8 @@ MainFrame::MainFrame()
     skip_lifts_->SetToolTip("Join consecutive strokes at the exact same XY with no intervening movement or operation. Preserve depth changes and feeds.");
     left->Add(skip_lifts_, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 8);
     auto* scope = new wxStaticText(settings_panel, wxID_ANY,
-        "This version: absolute G0/G1 paths, separate lift/lower commands, and selectable outside-area correction. "
-        "Use the same work frame as the file. Optional travel protection is in Surface / travel options.");
+        "Use G-code compatibility for relative moves, XY arcs and the Z/servo pen picker. "
+        "Keep lift/lower commands separate and use the file's work frame. Travel protection is in Surface / travel options.");
     scope->Wrap(FromDIP(365));
     left->Add(scope, 0, wxEXPAND | wxALL, 8);
     settings_panel->SetSizer(left);
@@ -662,7 +666,10 @@ void MainFrame::calculate()
         auto completion = std::make_shared<Completion>();
         completion->settings = read_settings();
         lean::validate_settings(completion->settings);
-        if(lean::needs_area_choice(*source_,completion->settings)){
+        bool choose_area=false;
+        try { choose_area=lean::needs_area_choice(*source_,completion->settings); }
+        catch(const std::exception&) { /* Calculation below reports invalid input with source links. */ }
+        if(choose_area){
             wxArrayString choices;choices.Add("Correct inside only");choices.Add("Extend boundary values");choices.Add("Extend boundary slopes");
             wxSingleChoiceDialog choice(this,"This job leaves the calibrated area. Choose one policy for the job.\nInside-only correction may add Z-only boundary transitions.","Outside calibrated area",choices);
             choice.SetSelection(0);if(choice.ShowModal()!=wxID_OK)return;
@@ -724,7 +731,8 @@ void MainFrame::receive(wxThreadEvent& event)
             std::to_string(r.replaced) + " Z words written | " + std::to_string(r.inserted) +
             " Z words added | " + std::to_string(r.clamped) + " clamped | " +
             std::to_string(r.skipped_lifts.size()) + " pen lifts skipped | " + std::to_string(r.generated_moves) + " segments added\nDrawing Z: " +
-            lean::number(*r.drawing_min) + " to " + lean::number(*r.drawing_max) + " mm";
+            (r.drawing_min && r.drawing_max ? lean::number(*r.drawing_min) + " to " + lean::number(*r.drawing_max) + " mm"
+                                          : "not applicable (servo-only input)");
         summary_->SetLabel(text(summary));
         notebook_->SetSelection(0);
         SetStatusText(!lean::preview::diagnostic_rows(r).critical.empty() ? "Ready to export. Review warnings in Changes and Messages." :

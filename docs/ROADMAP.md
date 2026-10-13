@@ -148,7 +148,7 @@ Automated file validation does not establish physical calibration. A user-run te
 - Automatic best-fit plane from measurements.
 - Stack a slope plane with grid residual corrections.
 - Automated probing and machine control/streaming.
-- Dedicated mappings for servo/spindle pen-control dialects.
+- Servo M03 S mappings moved into compatibility item 1b; see TODO.md.
 - Broader coordinate transforms, inch workflows, and inverse-time feeds.
 - Advanced 3D preview, drawing editing, and projected-XY-speed preservation.
 - Other OS ports/installers only if later requested; the current tool choices remain useful across projects.
@@ -198,3 +198,27 @@ The plane pipeline, profiles/settings, and optional redundant-lift optimization
 are implemented. The owner deferred the editable grid until after this slice.
 The owner later authorized the grid and continuous surface-following work; broader milestones do not
 complete all planned product features.
+
+## Reliability before compatibility - 12 October 2026
+
+The owner split the next G-code work into 1a reliability and 1b compatibility.
+1a preserves XY geometry, original words and movement order, changes Z only,
+and reports XY problems with small manual repair suggestions where defensible.
+It does not infer intended coordinates or perform automatic drawing repair.
+Existing collinear surface subdivision and Z-only clearance remain available.
+
+1b retains relative-coordinate and tolerance-bounded arc support in the plan and
+adds explicitly configured M03 S servo pen control (example up 180/down 90).
+Servo values are machine-specific; ordinary spindle input must not silently
+be reinterpreted. Define how servo input maps to Z compensation/output before
+implementation, including mixed input, unknown values and modal S behavior.
+Edit and save source/tests/docs before building so a usage interruption leaves a
+reviewable checkpoint. No machine communication or pushing is authorized.
+
+## Compatibility delivered - 13 October 2026
+
+1b now implements opt-in relative and XY arc conversion plus the pen-control
+picker and configurable M03 S values. Servo commands stay unchanged; no Z is
+invented for servo-only files. Z-axis mode leaves unrelated M03/S alone.
+See COMPATIBILITY.md for supported arc forms, limits and verification. The
+owner-supplied Joao servo fixture is covered; real Line & Form output is pending.

@@ -3,6 +3,7 @@
 #include "grid.h"
 #include <cstddef>
 #include <optional>
+#include <memory>
 #include <stop_token>
 #include <string>
 #include <string_view>
@@ -55,6 +56,10 @@ struct Settings {
     Frequency frequency{Frequency::continuous};
     bool assume_mm_absolute{true};
     bool skip_redundant_lifts{false};
+    bool convert_paths{false}; // Explicit G91 / G17 G2/G3 conversion to absolute G0/G1.
+    double arc_tolerance{0.01}; // Maximum XY chord error in mm.
+    bool servo_pen{false}; // Preserve M3/S; never invent Z for servo-only files.
+    double servo_up{180}, servo_down{90};
 };
 
 struct Diagnostic {
@@ -90,6 +95,7 @@ struct SkippedLift {
 };
 
 struct Result {
+    std::shared_ptr<const Settings> compatibility_settings; // Replay original input before export.
     bool planned{};
     bool success{};
     bool cancelled{};

@@ -32,6 +32,7 @@ struct Line {
 
 struct Program {
     std::vector<Line> lines;
+    std::vector<Diagnostic> diagnostics;
     bool assumed_mm{}, assumed_absolute{};
 };
 
@@ -39,5 +40,6 @@ void check_cancel(std::stop_token stop);
 Program parse(std::string_view text, bool allow_assumptions,
               std::stop_token stop = {});
 const Word* find_word(const Line& line, char letter);
+std::vector<Word> tokenize(std::string_view text, std::size_t source_line);
 
 } // namespace lean::detail

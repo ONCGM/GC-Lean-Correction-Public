@@ -3,6 +3,7 @@
 #include "optimization.h"
 #include "subdivision.h"
 #include "planner.h"
+#include "compatibility.h"
 
 #include <algorithm>
 #include <charconv>
@@ -19,6 +20,12 @@ void valid_number(double value, const char* label)
 
 void validate_settings_impl(const Settings& s)
 {
+    if (!std::isfinite(s.arc_tolerance) || s.arc_tolerance < 0.000001 || s.arc_tolerance > 10)
+        throw detail::Failure(0, "Arc XY tolerance must be 0.000001..10 mm.");
+    if (!std::isfinite(s.servo_up) || !std::isfinite(s.servo_down) ||
+        s.servo_up < 0 || s.servo_up > 360 || s.servo_down < 0 || s.servo_down > 360 ||
+        s.servo_up == s.servo_down)
+        throw detail::Failure(0, "Servo up/down values must be distinct and within 0..360.");
     validate_grid(s.grid);
     valid_number(s.clearance,"Clearance");valid_number(s.contact_z,"Contact reference");
     if(s.clearance<0 || !std::isfinite(s.smoothing) || s.smoothing<0 || s.smoothing>1)
@@ -118,6 +125,8 @@ Result calculate(const Source& source, const Settings& settings, std::stop_token
     try {
         detail::check_cancel(stop);
         validate_settings(settings);
+        if (settings.convert_paths || settings.servo_pen)
+            return detail::compatible(source, settings, stop);
         if(settings.surface!=Surface::plane && !corners_confirmed(settings.grid))
             throw detail::Failure(0,"Inspect and confirm all four grid corners before calculating.");
         if(settings.outside!=Outside::ask || settings.protect_travel || settings.surface==Surface::smooth)
@@ -125,6 +134,7 @@ Result calculate(const Source& source, const Settings& settings, std::stop_token
         const auto mesh=settings.surface==Surface::grid?grid_triangles(settings.grid):std::vector<Triangle>{};
         const auto program = detail::parse(source.text, settings.assume_mm_absolute, stop);
         result.line_count = program.lines.size();
+        result.diagnostics = program.diagnostics;
         if (program.assumed_mm)
             result.diagnostics.push_back({0, false, "Import assumption used: millimeters where G21 was omitted."});
         if (program.assumed_absolute)
@@ -161,7 +171,7 @@ Result calculate(const Source& source, const Settings& settings, std::stop_token
                 const bool drawing = pen == Pen::down;
                 if (drawing) {
                     if (!line.x || !line.y)
-                        throw detail::Failure(line_number, "Drawing needs known X and Y; initial coordinates are not assumed zero.");
+                        throw detail::Failure(line_number, "Drawing needs known X and Y; initial coordinates are not assumed zero. Establish the intended X and Y while the pen is up before lowering; no XY repair was applied.");
                     if (line.motion == 0)
                         throw detail::Failure(line_number, "Rapid G0 while pen-down is unsupported; lift before rapid travel.");
                     if (!inside(*line.x, *line.y, settings) ||
@@ -234,6 +244,7 @@ Result calculate(const Source& source, const Settings& settings, std::stop_token
 
 void validate_output(const Source& source, const Result& result, std::stop_token stop)
 {
+    if (result.compatibility_settings) { detail::validate_compatible(source, result, stop); return; }
     if(result.planned) {detail::validate_plan(source,result,stop);return;}
     if(!result.output_sources.empty()) { detail::validate_subdivided(source,result,stop); return; }
     const auto input = detail::parse(source.text, true, stop);

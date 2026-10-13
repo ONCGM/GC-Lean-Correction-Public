@@ -1,3 +1,49 @@
+# Compatibility checkpoint - 13 October 2026
+
+1b implementation and tests saved before building, per owner. Previous 1a edits
+were still uncommitted at session start; preserved. New implementation normalizes
+opt-in G91 and G17 G2/G3 (I/J or R) into absolute linear moves, then applies the
+existing correction pipeline and remaps diagnostics/results to original lines.
+Export replays original input/settings to reject altered output or reports.
+
+Owner clarified: servo commands stay; no Z is invented for servo-only files.
+Picker distinguishes Z-axis pen / unrelated M03 S device from M03 S pen control.
+Servo pen values are configurable 0..360. Mixed servo/Z requires agreement during
+XY motion. Added G-code compatibility dialog and profile schema 4 (v1-v3 readable).
+Fixed result summary for a successful servo-only job with no drawing Z range.
+
+Owner sample: D:\C-Desktop\Plotter gcode\1Joao54_0001.gcode, copied read-only into
+tests/fixtures/servo-joao.gcode. It uses S250 up/S90 down, no Z. Both SHA-256 values:
+8929442B501A7CF1B6D628666DAC9A6DFA488DDDC05E02D12871C37214B5FF35.
+
+Validation: Release build and all seven CTest groups passed, including the new
+compatibility_contract (9 subgroups). Used the documented child-process PATH/Path
+normalization. Original Joao file remains unchanged. Debug/ASan not rerun. See
+COMPATIBILITY.md for precise support and owner UI checks. Real Line & Form output
+remains missing; no physical or GUI verification claimed. No commit/push performed.
+
+# Reliability checkpoint - 12 October 2026
+
+Owner committed the preceding work; the working tree was clean at this session's
+start. Owner requested 1a reliability / 1b compatibility, adding M03 S servo input
+to 1b, and editing before builds because usage is limited.
+
+Saved 1a edits: source-line duplicate-XY repair suggestions (no automatic repair),
+unknown initial XY travel warnings in both pipelines, actionable missing-XY
+errors, and a planner fix rejecting combined XY/Z with unknown initial pen state
+even after headers/comments. Added two regression groups for diagnostic behavior
+and exact XY word/modal-omission/order preservation plus export tamper rejection.
+Existing grid/surface geometry validation remains in place.
+
+Validation: Release build succeeded and all six CTest groups passed after edits
+were saved. The known duplicate PATH/Path environment issue recurred; the
+documented child-process normalization resolved it. No system settings changed.
+Debug/ASan and manual GUI checks were not rerun. Changes remain uncommitted.
+1b is recorded in TODO.md/ROADMAP.md, not implemented. Servo mapping must be
+explicit/configurable (180 up, 90 down are examples); do not assume a spindle
+command is a pen command. Relative moves/arcs remain unsupported.
+Keep Git local; no push. Earlier manual checks remain postponed.
+
 ## Built and saved: shared calibration bounds (2026-10-12)
 
 - Owner subsequently authorized building and saving progress. Release build succeeded; all six Release CTest groups passed on 2026-10-12. Debug/ASan were not rerun for the latest bounds/toolbar changes.

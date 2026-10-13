@@ -237,6 +237,71 @@ int main(int argc, char** argv)
         bad = a; bad.output.replace(bad.output.find("F2000"), 5, "F3000");
         throws([&] { lean::validate_output(source, bad); });
     });
+    run("XY reliability diagnostics never repair the source", [] {
+        for (const auto policy : {lean::Outside::ask, lean::Outside::edge}) {
+            auto s = small_plane(); s.outside = policy;
+            for (const auto axis : {std::string("X"), std::string("Y")}) {
+                const auto text = "G21 G90\nG0 Z2\nG0 " + axis + "1 " + axis + "1\n";
+                const auto source = lean::decode(text);
+                const auto r = lean::calculate(source, s);
+                require(!r.success && r.output.empty() && source.text == text,
+                        "Duplicate XY was repaired or made exportable.");
+                require(!r.diagnostics.empty() && r.diagnostics.back().line == 3 &&
+                        messages(r).find("keep one " + axis) != std::string::npos,
+                        "Matching duplicate needs a source-line repair suggestion.");
+                fails("G21 G90\nG0 Z2\nG0 " + axis + "1 " + axis + "2\n",
+                      "intended path cannot be inferred", s);
+            }
+            // Header/comment lines must not make an unknown pen state appear known.
+            fails("G21 G90\n; header\nG0 X0 Y0 Z2\nG1 Z-1 F100\n",
+                  "Combined XY", s);
+            fails("G21 G90\nG0 Z2\nG0 X0\nG1 Z-1 F100\n",
+                  "Establish the intended X and Y", s);
+            const auto source = lean::decode(stroke);
+            const auto r = lean::calculate(source, s);
+            success(r);
+            bool warned = false;
+            for (const auto& d : r.diagnostics)
+                if (d.line == 3 && d.warning && d.message.find("XY START UNKNOWN") != std::string::npos)
+                    warned = true;
+            require(warned, "Initial XY travel must identify its unverifiable start.");
+            require(source.text == stroke, "Diagnostics changed original source.");
+        }
+    });
+    run("Faithful XY text, axis omission and motion order in both pipelines", [] {
+        const std::string text =
+            "g21g90\r\ng0z2\r\ng0 x+00.000 y.0 ; origin\r\n"
+            "g1z-1f500\r\nx+01.250 (keep XY)\r\ny2.500 ; omitted X\r\n"
+            "x+01.250 y2.500 ; zero distance\r\nx0 y0\r\ng0z2\r\nM30";
+        const auto source = lean::decode(text);
+        const auto before = lean::detail::parse(source.text, true);
+        for (const auto policy : {lean::Outside::ask, lean::Outside::edge}) {
+            auto s = small_plane(); s.outside = policy;
+            const auto r = lean::calculate(source, s);
+            success(r);
+            const auto after = lean::detail::parse(r.output, true);
+            require(before.lines.size() == after.lines.size(), "Unexpected move insertion/removal.");
+            for (std::size_t i = 0; i < before.lines.size(); ++i) {
+                const auto& a = before.lines[i]; const auto& b = after.lines[i];
+                require(a.x == b.x && a.y == b.y && a.motion == b.motion && a.ending == b.ending,
+                        "XY path, motion order or line endings changed.");
+                for (char axis : {'X', 'Y'}) {
+                    const auto* x = lean::detail::find_word(a, axis);
+                    const auto* y = lean::detail::find_word(b, axis);
+                    require(bool(x) == bool(y), "An omitted XY word was inserted or removed.");
+                    if (x && y) require(a.text.substr(x->begin, x->end-x->begin) ==
+                                        b.text.substr(y->begin, y->end-y->begin), "Original XY spelling changed.");
+                }
+            }
+            auto bad = r;
+            bad.output.replace(bad.output.find("x+01.250"), 8, "x+01.251");
+            throws([&] { lean::validate_output(source, bad); });
+            // Even a numerically equal rewrite must be rejected.
+            bad = r;
+            bad.output.replace(bad.output.find("x+01.250"), 8, "X1.25000");
+            throws([&] { lean::validate_output(source, bad); });
+        }
+    });
     run("Cancellation", [] {
         std::stop_source stop;
         stop.request_stop();
