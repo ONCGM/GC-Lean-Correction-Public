@@ -23,7 +23,7 @@ Result with_feeds(const Source& source,const Settings& s,std::stop_token stop) {
     inner.lifting_feed.reset();inner.z_speed_limit.reset();
     auto r=calculate(source,inner,stop);
     if(!r.success) return r;
-    const auto program=parse(r.output,true,stop);
+    const auto program=parse(r.output,true,stop,s.preserve_arcs);
     std::string output;output.reserve(r.output.size());
     std::optional<double> base_feed,emitted_feed,servo_s;
     std::optional<int> emitted_motion;
@@ -40,7 +40,7 @@ Result with_feeds(const Source& source,const Settings& s,std::stop_token stop) {
         const auto emitted_before=emitted_feed;
         auto mode_after=emitted_motion;
         for(const auto& w:l.words) {
-            if(w.letter=='G' && (w.value==0 || w.value==1)) mode_after=static_cast<int>(w.value);
+            if(w.letter=='G' && (w.value==0 || w.value==1 || w.value==2 || w.value==3)) mode_after=static_cast<int>(w.value);
             if(w.letter=='G' && w.value==80) mode_after.reset();
             if(w.letter=='M' && w.value==3) servo_active=true;
             if(w.letter=='S') servo_s=w.value;
@@ -52,8 +52,8 @@ Result with_feeds(const Source& source,const Settings& s,std::stop_token stop) {
         else if(l.has_z && l.z) drawing=*l.z<=s.drawing_z_max;
         const Line* previous=i?&program.lines[i-1]:nullptr;
         const bool known_xy=previous && previous->x && previous->y && l.x && l.y;
-        const bool xy=(l.has_x || l.has_y) &&
-            (!known_xy || *l.x!=*previous->x || *l.y!=*previous->y);
+        const bool xy=l.arc.has_value() || ((l.has_x || l.has_y) &&
+            (!known_xy || *l.x!=*previous->x || *l.y!=*previous->y));
         const bool known_z=previous && previous->z && l.z;
         const bool zm=l.has_z && (!known_z || *l.z!=*previous->z);
         std::string category="stationary";
@@ -70,14 +70,14 @@ Result with_feeds(const Source& source,const Settings& s,std::stop_token stop) {
                 r.diagnostics.push_back({src,false,"Initial Z direction is unknown; the pen state selects the lift/lower feed. No starting Z is assumed.",true});
         }
         auto target=override_feed;
-        if(!target && l.motion==1 && l.moves) target=base_feed;
+        if(!target && l.motion && *l.motion>=1 && l.moves) target=base_feed;
         bool z_limited=false;
         if(s.z_speed_limit && zm) {
             double cap=*s.z_speed_limit;
             if(known_z && (!xy || known_xy)) {
                 const double dz=std::abs(*l.z-*previous->z);
                 const double dx=xy?*l.x-*previous->x:0,dy=xy?*l.y-*previous->y:0;
-                if(dz>0) cap=std::min(1e9,*s.z_speed_limit*(std::hypot(dx,dy,dz)/dz));
+                if(dz>0) cap=std::min(1e9,*s.z_speed_limit*(std::hypot(l.arc?l.arc->length():std::hypot(dx,dy),dz)/dz));
             } else if(xy) {
                 r.diagnostics.push_back({src,false,"Z speed limit uses a conservative path feed because the start position is unknown.",true});
             }
@@ -89,7 +89,7 @@ Result with_feeds(const Source& source,const Settings& s,std::stop_token stop) {
         const bool rapid=l.moves && l.motion==0 && target.has_value();
         const auto desired_motion=rapid?std::optional<int>(1):l.motion;
         const bool restore_mode=l.moves && mode_after!=desired_motion;
-        const bool write_feed=l.moves && desired_motion==1 && target &&
+        const bool write_feed=l.moves && desired_motion && *desired_motion>=1 && target &&
             (fw?fw->value!=*target:emitted_before!=target);
         const bool restore_feed=write_feed && !override_feed && !z_limited;
         std::string text;std::size_t pos=0;
@@ -97,7 +97,7 @@ Result with_feeds(const Source& source,const Settings& s,std::stop_token stop) {
         for(const auto& w:l.words) {
             text+=l.text.substr(pos,w.begin-pos);
             if(w.letter=='F' && write_feed) text+="F"+decimal(*target);
-            else if(w.letter=='G' && (w.value==0 || w.value==1)) {
+            else if(w.letter=='G' && (w.value==0 || w.value==1 || w.value==2 || w.value==3)) {
                 found_motion=true;
                 if(rapid) text+="G1";else text+=l.text.substr(w.begin,w.end-w.begin);
             } else text+=l.text.substr(w.begin,w.end-w.begin);
@@ -123,7 +123,7 @@ Result with_feeds(const Source& source,const Settings& s,std::stop_token stop) {
     }
     // Replay checks every original endpoint, including generated surface/arc points.
     // Only G0->G1 conversions and F edits/restoration are allowed by this pass.
-    const auto replay=parse(output,true,stop);
+    const auto replay=parse(output,true,stop,s.preserve_arcs);
     if(replay.lines.size()!=program.lines.size()) throw Failure(0,"Feed pass changed line mapping.");
     std::optional<double> f;
     for(std::size_t i=0;i<replay.lines.size();++i) {

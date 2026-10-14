@@ -279,20 +279,56 @@ double SurfaceModel::path_upper(double x0, double y0, double x1, double y1,
     }
     return peak;
 }
-bool needs_area_choice(const Source &source, const Settings &s)
+std::optional<double> SurfaceModel::arc_gradient_bound(const std::array<double,4>& b) const
+{
+    const bool contained=b[0]>=xmin && b[1]<=xmax && b[2]>=ymin && b[3]<=ymax;
+    const bool disjoint=b[1]<xmin || b[0]>xmax || b[3]<ymin || b[2]>ymax;
+    if(!contained && s_.outside==Outside::inside_only) {
+        if(disjoint)return 0.;
+        // A zero plane is continuous even across the calibration boundary.
+        if(s_.surface==Surface::plane && s_.x.offset_min==0 && s_.x.offset_max==0 &&
+           s_.y.offset_min==0 && s_.y.offset_max==0)return 0.;
+        return {};
+    }
+    if(!contained && s_.outside==Outside::ask)return {};
+    if(s_.surface==Surface::plane) {
+        const auto [gx,gy]=gradient(xmin,ymin);return std::hypot(gx,gy);
+    }
+    if(s_.surface==Surface::grid) {
+        if(!contained && s_.outside==Outside::slope)return {};
+        double bound=0;
+        for(const auto& t:mesh_) {
+            const double ax=t.b.x-t.a.x,ay=t.b.y-t.a.y,bx=t.c.x-t.a.x,by=t.c.y-t.a.y;
+            const double d=ax*by-ay*bx;
+            bound=std::max(bound,std::hypot(((t.b.z-t.a.z)*by-(t.c.z-t.a.z)*ay)/d,
+                (ax*(t.c.z-t.a.z)-bx*(t.b.z-t.a.z))/d));
+        }
+        return bound;
+    }
+    if(contained || s_.outside!=Outside::slope)return gradient_bound_;
+    const double dx=std::max({0.,xmin-b[0],b[1]-xmax}),dy=std::max({0.,ymin-b[2],b[3]-ymax});
+    return 2*gradient_bound_+curvature_bound_*std::hypot(dx,dy);
+}
+bool needs_area_choice(const Source &source, const Settings &s, std::stop_token stop)
 {
     if (s.outside != Outside::ask)
         return false;
-    if (s.convert_paths || s.servo_pen) return detail::compatible_needs_area_choice(source,s);
+    if (!s.preserve_arcs && (s.convert_paths || s.servo_pen)) return detail::compatible_needs_area_choice(source,s,stop);
     const double xmin = s.surface == Surface::plane ? s.x.minimum : s.grid.xmin,
                  xmax = s.surface == Surface::plane ? s.x.maximum : s.grid.xmax,
                  ymin = s.surface == Surface::plane ? s.y.minimum : s.grid.ymin,
                  ymax = s.surface == Surface::plane ? s.y.maximum : s.grid.ymax;
-    const auto p = detail::parse(source.text, s.assume_mm_absolute);
-    for (const auto &l : p.lines)
+    const auto p = detail::parse(source.text, s.assume_mm_absolute, stop, s.preserve_arcs);
+    for (const auto &l : p.lines) {
+        detail::check_cancel(stop);
+        if(l.arc && l.z && (*l.z<=s.drawing_z_max || s.protect_travel)) {
+            const auto b=l.arc->bounds();
+            if(b[0]<xmin || b[1]>xmax || b[2]<ymin || b[3]>ymax)return true;
+        }
         if (l.moves && l.x && l.y && l.z && (*l.z <= s.drawing_z_max || s.protect_travel) &&
             (*l.x < xmin || *l.x > xmax || *l.y < ymin || *l.y > ymax))
             return true;
+    }
     return false;
 }
 } // namespace lean

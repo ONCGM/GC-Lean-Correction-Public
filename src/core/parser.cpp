@@ -76,7 +76,7 @@ const Word* find_word(const Line& line, char letter)
     return nullptr;
 }
 
-Program parse(std::string_view text, bool allow_assumptions, std::stop_token stop)
+Program parse(std::string_view text, bool allow_assumptions, std::stop_token stop, bool allow_arcs)
 {
     Program program;
     std::optional<double> x, y, z;
@@ -129,6 +129,10 @@ Program parse(std::string_view text, bool allow_assumptions, std::stop_token sto
                 duplicate = true;
             }
             if (word.letter == 'G' || word.letter == 'M') {
+                if(allow_arcs && word.letter=='G' && word.value==91.1) {
+                    if(!groups.insert(13).second)throw Failure(line_number,"Conflicting arc-center commands.");
+                    continue;
+                }
                 if (word.value != std::floor(word.value))
                     throw Failure(line_number, "Fractional G/M commands are unsupported.");
                 const int command = static_cast<int>(word.value);
@@ -136,6 +140,9 @@ Program parse(std::string_view text, bool allow_assumptions, std::stop_token sto
                 if (word.letter == 'G') {
                     switch (command) {
                     case 0: case 1: motion = command; group = 1; break;
+                    case 2: case 3:
+                        if(!allow_arcs)throw Failure(line_number,"Unsupported G"+std::to_string(command)+": enable native arcs or path conversion.");
+                        motion=command;group=1;break;
                     case 4: dwell = true; group = 2; break;
                     case 17: group = 3; break;
                     case 21: mm = true; group = 4; break;
@@ -180,13 +187,18 @@ Program parse(std::string_view text, bool allow_assumptions, std::stop_token sto
                     if (word.value < 0 || word.value != std::floor(word.value))
                         throw Failure(line_number, "Line number N must be a nonnegative integer.");
                     line.n = static_cast<int>(word.value); break;
+                case 'I': case 'J': case 'R':
+                    if(!allow_arcs)throw Failure(line_number,"Arc words need native arcs or path conversion.");
+                    break;
                 case 'P': break; // Validated after G4, independent of word order.
                 default:
                     throw Failure(line_number, std::string("Unsupported word ") + word.letter + ".");
                 }
             }
         }
-        line.moves = line.has_x || line.has_y || line.has_z;
+        const bool centers=find_word(line,'I') || find_word(line,'J') || find_word(line,'R');
+        if(centers && motion!=2 && motion!=3)throw Failure(line_number,"I/J/R is only supported on an XY arc.");
+        line.moves = line.has_x || line.has_y || line.has_z || centers;
         const auto* p = find_word(line, 'P');
         if ((dwell && (!p || p->value < 0 || line.moves)) || (!dwell && p))
             throw Failure(line_number, "G4 requires nonnegative P and no axis words; P is only supported with G4.");
@@ -199,11 +211,20 @@ Program parse(std::string_view text, bool allow_assumptions, std::stop_token sto
                 program.assumed_mm = program.assumed_mm || !mm;
                 program.assumed_absolute = program.assumed_absolute || !absolute;
             }
-            if (*motion == 1 && !feed)
+            if (*motion != 0 && !feed)
                 throw Failure(line_number, "G1 requires a known positive feed F.");
             moved = true;
         }
         line.x = x; line.y = y; line.z = z; line.motion = motion;
+        if(line.moves && (motion==2 || motion==3)) {
+            if(!start_x || !start_y || !x || !y)throw Failure(line_number,"Native arc needs known starting X/Y; position first.");
+            for(const auto& w:line.words)
+                if(w.letter!='X' && w.letter!='Y' && w.letter!='Z' && w.letter!='I' && w.letter!='J' &&
+                   w.letter!='R' && w.letter!='F' && w.letter!='N' &&
+                   !(w.letter=='G' && (w.value==2 || w.value==3 || w.value==17 || w.value==90 || w.value==91.1)))
+                    throw Failure(line_number,"Native arc blocks support G17/G90/G91.1/G2/G3, XYZ, I/J or R, F, N and comments only.");
+            line.arc=read_arc(line,*start_x,*start_y,line_number);
+        }
         if ((line.has_x || line.has_y) && (!start_x || !start_y))
             program.diagnostics.push_back({line_number, false,
                 "XY START UNKNOWN: this move depends on the controller's initial position; "

@@ -1,3 +1,16 @@
+## Native circles — 14 October 2026
+
+G-code compatibility now offers **Keep G2/G3 circles; change Z only**, plus an
+explicit **Continue when arc Z cannot match calibration** toggle. The source XY,
+center and radius words stay intact. See [NATIVE-ARCS.md](NATIVE-ARCS.md).
+
+## Responsiveness and CSV export — 14 October 2026
+
+Open, Calculate and Export run in the background. Cancel stops work before file
+publication; a late Cancel may arrive after publication starts. Settings edits
+invalidate calculated output. File > Export affected lines as CSV exports changes,
+feed edits and diagnostics. See [INSPECTION.md](INSPECTION.md) for the GUI check.
+
 # Feed controls - 13 October 2026
 
 See [FEED-CONTROLS.md](FEED-CONTROLS.md) for the new optional feed overrides and Z-speed limit. Release build and all eight automated test groups passed; GUI checks remain pending. This supersedes older notes that feed controls are future work.

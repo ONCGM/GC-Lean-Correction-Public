@@ -1,4 +1,6 @@
 #include "correction.h"
+#include "inspection.h"
+#include "parser.h"
 
 #include <iomanip>
 #include <locale>
@@ -34,9 +36,11 @@ void axis(std::ostream& out, const Axis& value)
 }
 } // namespace
 
-std::string make_report(const Source& source, const Settings& s, const Result& r)
+std::string make_report(const Source& source, const Settings& s, const Result& r, std::stop_token stop)
 {
     if (!r.success) throw std::runtime_error("Only a successful calculation can be exported.");
+    detail::check_cancel(stop);
+    const auto counts = inspection_counts(r);
     std::ostringstream out;
     out.imbue(std::locale::classic());
     out << std::setprecision(17) << std::boolalpha;
@@ -62,6 +66,8 @@ std::string make_report(const Source& source, const Settings& s, const Result& r
     out << ",\n    \"outside\":" << quote(s.outside==Outside::ask?"ask":s.outside==Outside::inside_only?"inside_only":s.outside==Outside::edge?"edge":"slope")
         << ",\"protect_travel\":" << s.protect_travel << ",\"clearance\":" << s.clearance << ",\"contact_z\":" << s.contact_z
         << ",\"local_influence\":" << s.local_influence << ",\"smoothing\":" << s.smoothing;
+    out << ",\n    \"preserve_arcs\":" << s.preserve_arcs
+        << ",\"allow_arc_mismatch\":" << s.allow_arc_mismatch << ",\"arc_z_tolerance\":" << s.arc_z_tolerance;
     out << ",\n    \"convert_paths\":" << s.convert_paths << ",\"arc_tolerance\":" << s.arc_tolerance
         << ",\"servo_pen\":" << s.servo_pen << ",\"servo_up\":" << s.servo_up << ",\"servo_down\":" << s.servo_down;
     out << ",\n    \"drawing_feed\":"; optional(out,s.drawing_feed);
@@ -76,6 +82,9 @@ std::string make_report(const Source& source, const Settings& s, const Result& r
         << "\n  \"counts\":{\"replaced\":" << r.replaced << ",\"inserted\":" << r.inserted
         << ",\"clamped\":" << r.clamped << ",\"omitted_moves\":" << r.omitted
         << ",\"generated_moves\":"<<r.generated_moves
+        << ",\"generated_xy_change_rows\":" << counts.generated_xy
+        << ",\"generated_z_only_change_rows\":" << counts.generated_z_only
+        << ",\"warning_messages\":" << counts.warnings
         << ",\"skipped_pen_lifts\":" << r.skipped_lifts.size() << "},\n  \"drawing_z_min\":";
     optional(out, r.drawing_min);
     out << ",\"drawing_z_max\":"; optional(out, r.drawing_max);
@@ -91,6 +100,7 @@ std::string make_report(const Source& source, const Settings& s, const Result& r
     }
     out << "],\n  \"messages\":[";
     for (std::size_t i = 0; i < r.diagnostics.size(); ++i) {
+        detail::check_cancel(stop);
         const auto& d = r.diagnostics[i];
         if (i) out << ',';
         out << "\n    {\"source_line\":" << d.line << ",\"error\":" << d.error
@@ -110,6 +120,7 @@ std::string make_report(const Source& source, const Settings& s, const Result& r
     for(std::size_t i=0;i<r.output_sources.size();++i){if(i)out<<',';out<<r.output_sources[i];}
     out << "],\n  \"changes\":[";
     for (std::size_t i = 0; i < r.changes.size(); ++i) {
+        detail::check_cancel(stop);
         const auto& c = r.changes[i];
         if (i) out << ',';
         out << "\n    {\"source_line\":" << c.source_line << ",\"output_line\":" << c.output_line
@@ -124,6 +135,7 @@ std::string make_report(const Source& source, const Settings& s, const Result& r
     }
     out << "\n  ],\n  \"feed_changes\":[";
     for(std::size_t i=0;i<r.feed_changes.size();++i) {
+        detail::check_cancel(stop);
         const auto& c=r.feed_changes[i];if(i)out<<',';
         out << "\n    {\"source_line\":" << c.source_line << ",\"output_line\":" << c.output_line
             << ",\"category\":" << quote(c.category) << ",\"original_modal_feed\":";

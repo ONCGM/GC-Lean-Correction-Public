@@ -273,7 +273,7 @@ int main(int argc, char **argv)
         auto a = v2.find(",\n  \"outside\"");
         auto b = v2.find(",\n  \"grid_rows\"", a);
         v2.erase(a, b - a);
-        v2.replace(v2.find("\"schema_version\":5"), 18, "\"schema_version\":2");
+        v2.replace(v2.find("\"schema_version\":6"), 18, "\"schema_version\":2");
         auto old = profiles::parse(v2);
         require(old.settings.outside == Outside::ask && !old.settings.protect_travel,
                 "v2 migration changed defaults");

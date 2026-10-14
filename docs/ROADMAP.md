@@ -1,3 +1,9 @@
+# Current sequence — 14 October 2026
+
+Owner prioritized TODO 12 before TODO 11. The operation/snapshot boundary prepares
+for multiple files and saved jobs. See INSPECTION.md and the latest HANDOFF.md.
+The graphical overlay remains optional; Diff supplies before/after code inspection.
+
 # Build roadmap
 
 The aim is to learn by writing understandable code and finish a useful app. Each stage should have a runnable result, a few meaningful checks, and a short description of what is still unsupported. Complete the work in small slices rather than generating the entire application skeleton at once.

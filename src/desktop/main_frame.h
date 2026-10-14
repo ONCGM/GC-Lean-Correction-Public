@@ -2,6 +2,7 @@
 
 #include "core/correction.h"
 #include "io/profiles.h"
+#include "job.h"
 
 #include <wx/frame.h>
 
@@ -30,12 +31,7 @@ private:
         x_min, x_max, x_low, x_high, y_min, y_max, y_low, y_high,
         source_up, drawing_max, override_up, override_down, min_z, max_z, field_count
     };
-    struct Completion {
-        std::size_t revision{};
-        lean::Settings settings;
-        std::shared_ptr<const lean::Source> source;
-        lean::Result result;
-    };
+    using Completion = lean::job::Snapshot;
 
     std::array<wxTextCtrl*, field_count> fields_{};
     wxCheckBox *up_enabled_{}, *down_enabled_{}, *minimum_enabled_{},
@@ -55,13 +51,17 @@ private:
              *compare_output_{}, *diff_preview_{};
     ChangeList* changes_{};
     std::shared_ptr<const lean::Source> source_;
-    std::shared_ptr<Completion> completed_;
+    std::shared_ptr<const Completion> completed_;
     std::filesystem::path input_path_;
     std::filesystem::path preferences_path_;
     lean::profiles::Preferences preferences_;
     std::jthread worker_;
     std::size_t revision_{};
     bool busy_{};
+    bool closing_{};
+    lean::job::Kind operation_{lean::job::Kind::calculate};
+    void start_operation(lean::job::Request request);
+    void cancel_operation();
 
     void invalidate();
     void update_buttons();
@@ -71,7 +71,7 @@ private:
     void calculate();
     void receive(wxThreadEvent& event);
     void inspect_line(std::size_t source_line,std::size_t output_line=0);
-    void export_file();
+    void export_file(bool csv = false);
     void sync_code_scroll(CodeView* source, bool vertical, bool horizontal);
     void load_profile();
     void save_profile();

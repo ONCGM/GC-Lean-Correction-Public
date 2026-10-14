@@ -62,7 +62,7 @@ Result plan(const Source &source, const Settings &s, std::stop_token stop)
 {
     Result r;
     r.planned = true;
-    const auto p = parse(source.text, s.assume_mm_absolute, stop);
+    const auto p = parse(source.text, s.assume_mm_absolute, stop, s.preserve_arcs);
     r.line_count = p.lines.size();
     r.diagnostics = p.diagnostics;
     SurfaceModel surface(s, stop);
@@ -148,7 +148,7 @@ Result plan(const Source &source, const Settings &s, std::stop_token stop)
         const bool up = std::abs(*l.z - s.source_up) < 0.001, down = *l.z <= s.drawing_z_max;
         if (!up && !down)
             throw Failure(n, "Source Z is neither pen-up nor at/below drawing threshold.");
-        if ((l.has_x || l.has_y) && l.has_z && (!previous_down || down != *previous_down))
+        if ((l.has_x || l.has_y || l.arc) && l.has_z && (!previous_down || down != *previous_down))
             throw Failure(n, "Combined XY and pen-up/down transition is unsupported. Use separate "
                              "lift/lower commands.");
         if (down && (!l.x || !l.y))
@@ -237,6 +237,46 @@ Result plan(const Source &source, const Settings &s, std::stop_token stop)
             ++r.omitted;
             append(without_axes(l), l.ending, n);
             previous_down = down;
+            continue;
+        }
+        if(l.arc) {
+            if(!i || !p.lines[i-1].z || !emitted)
+                throw Failure(n,"Native arc needs an established source and emitted Z before the move.");
+            const double source_start=*p.lines[i-1].z;
+            if((std::abs(source_start-s.source_up)<0.001)!=up)
+                throw Failure(n,"An arc cannot combine XY and a pen-up/down transition; use a separate lift/lower.");
+            const auto b=l.arc->bounds();
+            r.x_min=std::min(*r.x_min,b[0]);r.x_max=std::max(*r.x_max,b[1]);
+            r.y_min=std::min(*r.y_min,b[2]);r.y_max=std::max(*r.y_max,b[3]);
+            if(!down && !s.protect_travel && !s.override_up) {
+                append(l.text,l.ending,n);
+                if(l.has_z)emitted=l.z;
+                previous_down=down;
+                continue;
+            }
+            const double requested=down ? s.override_down.value_or(*l.z)+surface.offset(*l.x,*l.y) :
+                (s.protect_travel ? std::max(s.override_up.value_or(*l.z),*emitted) : s.override_up.value_or(*l.z));
+            const double written=serialize(requested,s);
+            bool accepted=true;
+            if(down || s.protect_travel) {
+                const auto match=match_arc(*l.arc,surface,s,source_start,*l.z,*emitted,written,down,stop);
+                accepted=match.matched;
+                if(!accepted) {
+                    const std::string reason="Native arc cannot match calibration: "+match.reason+
+                        "; observed "+number(std::max(0.,match.observed),6)+" mm; allowed Z error "+number(s.arc_z_tolerance,6)+" mm.";
+                    if(!down)throw Failure(n,"Native travel arc clearance cannot be certified. Lift higher before the arc or review travel settings. The drawing-mismatch toggle does not waive clearance.");
+                    if(!s.allow_arc_mismatch)throw Failure(n,reason+" Enable Continue when arc Z cannot match calibration to retain the original circle with endpoint-only Z correction.");
+                    r.diagnostics.push_back({n,false,"ARC Z MISMATCH ACCEPTED: "+reason+" Original G2/G3 and XY/I/J/R retained; only endpoint Z is corrected.",true});
+                } else r.diagnostics.push_back({n,false,"Native arc retained: full-path "+std::string(down?"Z error":"clearance deficit")+
+                    " bound "+number(match.bound,6)+" mm. XY/I/J/R unchanged."});
+            }
+            // One source arc remains one emitted arc. Never subdivide it into XY chords.
+            if(down || s.protect_travel || s.override_up || l.has_z) {
+                const double w=record(requested,*l.x,*l.y,1,false,false,
+                    down?(accepted?"Native arc Z correction":"Native arc Z correction / mismatch accepted"):"Native travel arc Z");
+                append(anchor(l,w),l.ending,n);
+            } else append(l.text,l.ending,n);
+            previous_down=down;
             continue;
         }
         const bool xy = l.has_x || l.has_y;
@@ -413,13 +453,13 @@ Result plan(const Source &source, const Settings &s, std::stop_token stop)
     }
     if (!r.drawing_min)
         throw Failure(0, "No drawing moves match the source pen-height profile.");
-    validate_plan(source, r, stop);
+    validate_plan(source, r, stop, s.preserve_arcs);
     r.success = true;
     return r;
 }
-void validate_plan(const Source &source, const Result &r, std::stop_token stop)
+void validate_plan(const Source &source, const Result &r, std::stop_token stop, bool allow_arcs)
 {
-    const auto input = parse(source.text, true, stop), out = parse(r.output, true, stop);
+    const auto input = parse(source.text, true, stop, allow_arcs), out = parse(r.output, true, stop, allow_arcs);
     const auto omissions = permitted_omissions(input, r, stop);
     if (out.lines.size() != r.output_sources.size())
         throw Failure(0, "Invalid planned output mapping.");

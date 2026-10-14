@@ -56,6 +56,9 @@ struct Settings {
     Frequency frequency{Frequency::continuous};
     bool assume_mm_absolute{true};
     bool skip_redundant_lifts{false};
+    bool preserve_arcs{false}; // Native G17/G90 G2/G3; original XY/I/J/R words stay intact.
+    bool allow_arc_mismatch{false}; // Explicitly accept uncertified drawing Z fit, never malformed XY.
+    double arc_z_tolerance{0.01};
     bool convert_paths{false}; // Explicit G91 / G17 G2/G3 conversion to absolute G0/G1.
     double arc_tolerance{0.01}; // Maximum XY chord error in mm.
     bool servo_pen{false}; // Preserve M3/S; never invent Z for servo-only files.
@@ -107,6 +110,7 @@ struct Result {
     std::vector<FeedChange> feed_changes;
     std::shared_ptr<const Settings> feed_settings;
     std::shared_ptr<const Settings> compatibility_settings; // Replay original input before export.
+    std::shared_ptr<const Settings> native_arc_settings;
     bool planned{};
     bool success{};
     bool cancelled{};
@@ -136,7 +140,7 @@ Result calculate(const Source& source, const Settings& settings,
 void validate_output(const Source& source, const Result& result,
                      std::stop_token stop = {});
 std::string make_report(const Source& source, const Settings& settings,
-                        const Result& result);
+                        const Result& result, std::stop_token stop = {});
 std::string number(double value, int decimals = 4);
 
 } // namespace lean

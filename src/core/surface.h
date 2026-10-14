@@ -1,5 +1,6 @@
 #pragma once
 #include "correction.h"
+#include <array>
 namespace lean
 {
 // Prepared once per job; fitted coefficients never replace calibration measurements.
@@ -23,7 +24,8 @@ class SurfaceModel
     double segment_offset(double x, double y, double rx, double ry) const;
     std::vector<double> crossings(double x0, double y0, double x1, double y1) const;
     double curvature(double x0, double y0, double x1, double y1) const;
+    std::optional<double> arc_gradient_bound(const std::array<double,4>& bounds) const;
     double path_upper(double x0, double y0, double x1, double y1, std::stop_token stop) const;
 };
-bool needs_area_choice(const Source &, const Settings &);
+bool needs_area_choice(const Source &, const Settings &, std::stop_token stop = {});
 } // namespace lean

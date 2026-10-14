@@ -1,3 +1,12 @@
+## Responsiveness / inspection — 14 October 2026
+
+`desktop/job.*` provides wx-independent operations with captured input/settings,
+per-result snapshots, error containment and timings. MainFrame owns worker lifetime
+and displays completion/area dialogs on the UI thread. One prepared diagnostic model
+feeds Messages and Changes. `core/inspection.*` supplies counts and CSV; `io/files.*`
+adds cancellation and a publication commit point. See INSPECTION.md and the latest
+HANDOFF.md. Older entries below describe historical behavior.
+
 ## Messages/navigation update - 12 October 2026
 
 Messages now uses the existing wxStyledTextCtrl dependency for wrapped text,

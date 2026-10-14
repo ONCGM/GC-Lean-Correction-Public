@@ -5,7 +5,7 @@
 #include <filesystem>
 
 namespace lean::files {
-Source load(const std::filesystem::path& path);
+Source load(const std::filesystem::path& path, std::stop_token stop = {});
 std::string utf8_path(const std::filesystem::path& path);
 // Complete staged write; replacement is opt-in for profiles/preferences only.
 void save_document(const std::filesystem::path& path, std::string_view text, bool replace);
@@ -13,5 +13,9 @@ void save_document(const std::filesystem::path& path, std::string_view text, boo
 // A filesystem failure may leave one fully written file; the error names it.
 void export_new(const std::filesystem::path& input,
                 const std::filesystem::path& output,
-                const Source& source, const Settings& settings, const Result& result);
+                const Source& source, const Settings& settings, const Result& result,
+                std::stop_token stop = {});
+// Cancellation is honored until publication begins; publication then completes.
+void export_csv_new(const std::filesystem::path& output, const Source& source,
+                    const Result& result, std::stop_token stop = {});
 } // namespace lean::files

@@ -1,3 +1,14 @@
+# Latest authorized slice — native G2/G3, 14 October 2026
+
+- [x] Preserve native G17/G90 arcs and original XY/I/J/R words; compensate Z.
+- [x] Check full-arc calibration error; add explicit warned Continue toggle.
+- [x] Integrate source mapping, feed arc length, servo input, profiles and export validation.
+- [x] Verify Windows wx Release build and all 10 CTest groups (14 October 2026).
+- [ ] Owner GUI/physical plotting checks (NATIVE-ARCS.md); Debug/ASan not rerun.
+
+Implementation and automated verification complete. Paused here at the owner's
+request; changes remain local and uncommitted.
+
 # GC-Lean remaining work
 
 Reference checklist saved on 10 October 2026. The first usable plane-compensation
@@ -163,12 +174,18 @@ Owner GUI/physical checks are bundled in FEED-CONTROLS.md and remain pending.
 
 ## 12. Improve responsiveness and inspection
 
-- [ ] Proposed improvement: move file opening/export off the UI thread.
-- [ ] Investigate the previously observed temporary pause if reproducible;
-      its cause remains unconfirmed.
-- [ ] Extend reports for subdivisions, omitted moves, and clearance issues.
-- [ ] Optional: add a drawing overlay and before/after view.
-- [ ] Add CSV export for the affected-lines report.
+Prioritized before TODO 11 by owner on 14 October 2026.
+
+- [x] Move G-code opening/export, area preflight and report preparation off the UI thread.
+- [x] Investigate pause paths and add phase timings; original pause is not reproduced.
+- [x] Extend reports for subdivisions, omitted moves, and clearance issues.
+- [ ] Optional: graphical drawing overlay. Existing Diff supplies before/after code inspection.
+- [x] Add CSV export including feed edits and diagnostic-only lines.
+- [x] Build Release and pass all nine automated test groups; independently parse CSV/JSON.
+- [ ] Owner GUI checks in INSPECTION.md.
+
+Per-operation input/settings snapshots prepare for independent multi-file jobs.
+See INSPECTION.md for cancellation/publication behavior and limitations.
 
 ## 13. Package and verify the Windows application
 

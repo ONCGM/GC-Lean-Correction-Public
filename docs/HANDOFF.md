@@ -1,3 +1,39 @@
+# Native arc checkpoint — 14 October 2026
+
+Owner requested native G2/G3 with exact original XY/center/radius words, Z-only
+compensation, and a toggle to continue if the arc cannot fit calibration. Added
+opt-in native mode, full-path Z checking (0.01 mm default), and explicit warned
+continuation. Legacy linear conversion remains available. Native mode also covers
+servo-only arcs and feed control using arc length. Schema 6 persists the options.
+
+Verification completed on 14 October 2026 after the usage-limit interruption:
+the Windows wx Release build succeeded and all 10 CTest groups passed, including
+native_arc_contract and the existing inspection coverage. Implementation and
+automated verification are complete. GUI/physical plotting checks remain pending;
+Debug/ASan were not rerun. See NATIVE-ARCS.md for scope, error bounds, limitations
+and owner checks. Prior TODO 12 changes are preserved. Changes remain local and
+uncommitted. No work on TODO 11, machine communication or push. Owner requested
+verification/documentation only and a stop here for now.
+
+# Responsiveness / inspection checkpoint — 14 October 2026
+
+Owner moved TODO 12 before TODO 11. Background requests capture source/settings
+and return independent snapshots. Open/export, area preflight and inspection
+preparation move off the UI thread. Added CSV, richer labels/counts and timings.
+See INSPECTION.md for behavior, limitations and owner GUI checks.
+
+Release desktop built successfully and all 9 CTest groups passed on 14 October
+2026. The new inspection suite covers independent snapshots, fixture output,
+source diagnostics, area choice, cancellation, bounded 100,000-move inspection,
+CSV escaping/clearance, export collision/tamper rejection and staging cleanup.
+Independent Python csv/json parsing confirmed 25 intact CSV columns, multiline
+Unicode/quoted text and the additive JSON counts. Benchmark: 545 ms calculation /
+preflight and 22 ms inspection preparation (single local Release run, no GUI timing).
+Debug/ASan were not rerun. GUI checks in INSPECTION.md remain pending.
+
+The prior pause has not been reproduced. Optional graphical overlay stays deferred; existing
+Diff supplies code comparison. TODO 11 remains next. Changes are saved but uncommitted. Keep Git local; no push.
+
 # Feed-control checkpoint - 13 October 2026
 
 Owner authorized current next item 1 (TODO 10): drawing/travel/lowering/lifting

@@ -48,9 +48,8 @@ void MessageView::ChangeValue(const wxString &text)
     links_.clear();
     GotoPos(0);
 }
-void MessageView::set_result(const lean::Result &r, const std::string &details)
+void MessageView::set_result(const lean::preview::Diagnostics &model, const std::string &details)
 {
-    const auto model = lean::preview::diagnostic_rows(r);
     struct Style
     {
         int start, length, style;

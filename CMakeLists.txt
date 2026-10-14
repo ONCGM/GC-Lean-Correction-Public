@@ -30,6 +30,8 @@ endif()
 add_executable(gc_lean_setup src/setup/main.cpp)
 
 add_library(gc_lean_core
+    src/core/arcs.cpp
+    src/core/inspection.cpp
     src/core/feeds.cpp
     src/core/compatibility.cpp
     src/core/surface.cpp
@@ -46,6 +48,8 @@ target_include_directories(gc_lean_core PUBLIC src)
 add_library(gc_lean_files src/io/files.cpp src/io/profiles.cpp)
 target_link_libraries(gc_lean_files PUBLIC gc_lean_core)
 add_library(gc_lean_preview src/desktop/preview.cpp src/desktop/diagnostics.cpp)
+add_library(gc_lean_jobs src/desktop/job.cpp)
+target_link_libraries(gc_lean_jobs PUBLIC gc_lean_preview gc_lean_files)
 target_include_directories(gc_lean_preview PUBLIC src)
 
 include(CTest)
@@ -82,6 +86,14 @@ if(BUILD_TESTING)
     target_link_libraries(gc_lean_compatibility_tests PRIVATE gc_lean_files)
     add_test(NAME compatibility_contract COMMAND gc_lean_compatibility_tests "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures" "${CMAKE_CURRENT_BINARY_DIR}/test-artifacts")
     set_tests_properties(compatibility_contract PROPERTIES TIMEOUT 60)
+    add_executable(gc_lean_native_arc_tests tests/native_arc_tests.cpp)
+    target_link_libraries(gc_lean_native_arc_tests PRIVATE gc_lean_files)
+    add_test(NAME native_arc_contract COMMAND gc_lean_native_arc_tests "${CMAKE_CURRENT_BINARY_DIR}/test-artifacts")
+    set_tests_properties(native_arc_contract PROPERTIES TIMEOUT 60)
+    add_executable(gc_lean_inspection_tests tests/inspection_tests.cpp)
+    target_link_libraries(gc_lean_inspection_tests PRIVATE gc_lean_jobs)
+    add_test(NAME inspection_contract COMMAND gc_lean_inspection_tests "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures" "${CMAKE_CURRENT_BINARY_DIR}/test-artifacts")
+    set_tests_properties(inspection_contract PROPERTIES TIMEOUT 60)
     add_executable(gc_lean_feed_tests tests/feed_tests.cpp)
     target_link_libraries(gc_lean_feed_tests PRIVATE gc_lean_files)
     add_test(NAME feed_contract COMMAND gc_lean_feed_tests "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
@@ -92,7 +104,7 @@ if(GC_LEAN_BUILD_DESKTOP)
     # MODULE uses CMake's FindwxWidgets, including for the prebuilt MSVC package.
     find_package(wxWidgets 3.3.3 MODULE REQUIRED COMPONENTS core base stc)
     add_executable(gc_lean_desktop WIN32 src/desktop/main.cpp src/desktop/main_frame.cpp src/desktop/message_view.cpp src/desktop/code_view.cpp src/desktop/settings_dialog.cpp src/desktop/grid_dialog.cpp src/desktop/surface_dialog.cpp src/desktop/compatibility_dialog.cpp src/desktop/feed_dialog.cpp)
-    target_link_libraries(gc_lean_desktop PRIVATE wxWidgets::wxWidgets gc_lean_files gc_lean_preview)
+    target_link_libraries(gc_lean_desktop PRIVATE wxWidgets::wxWidgets gc_lean_jobs)
     set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT gc_lean_desktop)
 
     # Import libraries are used at link time; DLLs are needed when Windows runs
@@ -131,7 +143,7 @@ if(GC_LEAN_ENABLE_ASAN)
     find_file(GC_LEAN_ASAN_RUNTIME
         NAMES "clang_rt.asan_dynamic-${_asan_arch}.dll"
         PATHS "${_compiler_dir}" NO_DEFAULT_PATH REQUIRED)
-    foreach(_target gc_lean_surface_tests gc_lean_grid_tests gc_lean_setup gc_lean_tests gc_lean_preview_tests gc_lean_profile_tests gc_lean_desktop)
+    foreach(_target gc_lean_native_arc_tests gc_lean_inspection_tests gc_lean_surface_tests gc_lean_grid_tests gc_lean_setup gc_lean_tests gc_lean_preview_tests gc_lean_profile_tests gc_lean_desktop)
         if(TARGET ${_target})
             add_custom_command(TARGET ${_target} POST_BUILD
                 COMMAND ${CMAKE_COMMAND} -E copy_if_different

@@ -1,3 +1,11 @@
+# Native arc option — 14 October 2026
+
+Use **Keep G2/G3 circles; change Z only** to retain source arcs without chords.
+**Continue when arc Z cannot match calibration** is off by default; enabling it
+keeps unmatched drawing arcs with endpoint Z correction and a warning. See
+[NATIVE-ARCS.md](NATIVE-ARCS.md) for supported formats, Z tolerance and checks.
+Older sections below describe the separate linear conversion option.
+
 # G-code compatibility - 13 October 2026
 
 Source and regression edits were saved before building. Release build and all seven CTest groups passed. GUI/physical checks remain pending.

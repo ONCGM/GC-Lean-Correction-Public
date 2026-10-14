@@ -1,6 +1,7 @@
 #pragma once
 
 #include "correction.h"
+#include "arcs.h"
 
 #include <stdexcept>
 
@@ -26,6 +27,7 @@ struct Line {
     std::optional<double> x, y, z;
     std::optional<int> n;
     std::optional<int> motion;
+    std::optional<Arc> arc;
     bool has_x{}, has_y{}, has_z{}, moves{};
     std::size_t insert_at{};
 };
@@ -38,7 +40,7 @@ struct Program {
 
 void check_cancel(std::stop_token stop);
 Program parse(std::string_view text, bool allow_assumptions,
-              std::stop_token stop = {});
+              std::stop_token stop = {}, bool allow_arcs = false);
 const Word* find_word(const Line& line, char letter);
 std::vector<Word> tokenize(std::string_view text, std::size_t source_line);
 

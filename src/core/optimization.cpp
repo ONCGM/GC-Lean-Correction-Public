@@ -65,7 +65,7 @@ std::vector<bool> permitted_omissions(const Program& source, const Result& resul
 void optimize_lifts(const Program& source, const Settings& settings, Result& result, std::stop_token stop)
 {
     if (!settings.skip_redundant_lifts) return;
-    const auto corrected = parse(result.output, true, stop);
+    const auto corrected = parse(result.output, true, stop, settings.preserve_arcs);
     for (std::size_t i = 1; i < source.lines.size(); ++i) {
         check_cancel(stop);
         const auto& before = source.lines[i - 1]; const auto& up = source.lines[i];

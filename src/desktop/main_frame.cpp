@@ -28,6 +28,7 @@
 #include <wx/settings.h>
 #include <wx/statbox.h>
 #include <wx/stattext.h>
+#include <wx/statusbr.h>
 #include <wx/stdpaths.h>
 #include <wx/textctrl.h>
 #include <wx/thread.h>
@@ -36,6 +37,7 @@
 #include <algorithm>
 #include <charconv>
 #include <cmath>
+#include <chrono>
 #include <sstream>
 #include <stdexcept>
 
@@ -85,6 +87,7 @@ constexpr int calculate_id = wxID_HIGHEST + 1;
 constexpr int example_id = wxID_HIGHEST + 2;
 constexpr int load_profile_id = wxID_HIGHEST + 3;
 constexpr int save_profile_id = wxID_HIGHEST + 4;
+constexpr int export_csv_id = wxID_HIGHEST + 5;
 wxString text(std::string_view value)
 {
     return wxString::FromUTF8(value.data(), value.size());
@@ -117,26 +120,27 @@ public:
         error_attr_.SetTextColour(wxColour(170,25,25));
         SetToolTip("Double-click a row or press Enter to inspect its line. Critical messages also appear in the bottom Messages panel.");
     }
-    void set_result(std::shared_ptr<const lean::Result> result) {
+    void set_result(std::shared_ptr<const lean::Result> result,
+                    std::shared_ptr<const lean::preview::Diagnostics> model = {}) {
         result_=std::move(result);
-        model_=result_?lean::preview::diagnostic_rows(*result_):lean::preview::Diagnostics{};
+        model_=model ? std::move(model) : std::make_shared<const lean::preview::Diagnostics>();
         count_=result_&&result_->success?result_->changes.size():0;
-        SetItemCount(static_cast<long>(count_+model_.extra_lines.size()));Refresh();
+        SetItemCount(static_cast<long>(count_+model_->extra_lines.size()));Refresh();
     }
     std::size_t source_line(std::size_t row) const {
         if(row<count_)return result_->changes[row].source_line;
-        return row-count_<model_.extra_lines.size()?model_.extra_lines[row-count_]:0;
+        return row-count_<model_->extra_lines.size()?model_->extra_lines[row-count_]:0;
     }
     std::size_t output_line(std::size_t row) const {
         return row<count_?result_->changes[row].output_line:0;
     }
     std::string message(std::size_t row) const {
-        const auto it=model_.critical.find(source_line(row));
-        return it==model_.critical.end()?std::string{}:it->second;
+        const auto it=model_->critical.find(source_line(row));
+        return it==model_->critical.end()?std::string{}:it->second;
     }
 protected:
     wxString OnGetItemText(long item,long column) const override {
-        if(item<0||static_cast<std::size_t>(item)>=count_+model_.extra_lines.size())return {};
+        if(item<0||static_cast<std::size_t>(item)>=count_+model_->extra_lines.size())return {};
         const auto row=static_cast<std::size_t>(item);
         if(column==9)return text(message(row));
         if(row>=count_){
@@ -152,19 +156,19 @@ protected:
         case 3:return value(c.x);case 4:return value(c.y);
         case 5:return value(c.original_z);case 6:return text(lean::number(c.requested_z,6));
         case 7:return value(c.written_z);
-        case 8:return text(c.reason+(c.inserted?" (added Z)":""));
+        case 8:return text((c.omitted ? "Omitted | " : c.generated ? (c.z_only ? "Generated Z-only | " : "Generated XY | ") : "") + c.reason + (c.inserted?" (added Z)":""));
         default:return {};
         }
     }
     wxListItemAttr* OnGetItemAttr(long item) const override {
         if(item<0)return nullptr;
-        const auto it=model_.severity.find(source_line(static_cast<std::size_t>(item)));
-        if(it==model_.severity.end())return nullptr;
+        const auto it=model_->severity.find(source_line(static_cast<std::size_t>(item)));
+        if(it==model_->severity.end())return nullptr;
         return it->second==lean::preview::Severity::error?&error_attr_:&warning_attr_;
     }
 private:
     std::shared_ptr<const lean::Result> result_;
-    lean::preview::Diagnostics model_;
+    std::shared_ptr<const lean::preview::Diagnostics> model_{std::make_shared<const lean::preview::Diagnostics>()};
     std::size_t count_{};
     mutable wxListItemAttr warning_attr_,error_attr_;
 };
@@ -183,6 +187,7 @@ MainFrame::MainFrame()
     auto* file_menu = new wxMenu;
     file_menu->Append(wxID_OPEN, "&Open...\tCtrl+O");
     file_menu->Append(wxID_SAVE, "&Export...\tCtrl+S");
+    file_menu->Append(export_csv_id, "Export affected lines as &CSV...");
     file_menu->AppendSeparator();
     file_menu->Append(wxID_EXIT, "E&xit");
     auto* job_menu = new wxMenu;
@@ -416,7 +421,8 @@ MainFrame::MainFrame()
     Bind(wxEVT_MENU, [this](wxCommandEvent&) { calculate(); }, calculate_id);
     Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { export_file(); }, wxID_SAVE);
     Bind(wxEVT_MENU, [this](wxCommandEvent&) { export_file(); }, wxID_SAVE);
-    Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { invalidate(); SetStatusText("Calculation cancelled."); }, wxID_CANCEL);
+    Bind(wxEVT_MENU, [this](wxCommandEvent&) { export_file(true); }, export_csv_id);
+    Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { cancel_operation(); }, wxID_CANCEL);
     Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { set_settings(lean::example_settings()); }, example_id);
     Bind(wxEVT_MENU, [this](wxCommandEvent&) { set_settings(lean::example_settings()); }, example_id);
     Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { load_profile(); }, load_profile_id);
@@ -439,6 +445,14 @@ MainFrame::MainFrame()
         if(!message.empty()){messages_->show_source_line(changes_->source_line(index));SetStatusText(text(message));}
     });
     Bind(wxEVT_CLOSE_WINDOW, [this](wxCloseEvent& event) {
+        if (busy_ && event.CanVeto()) {
+            closing_ = true;
+            worker_.request_stop();
+            SetStatusText("Stopping current operation before closing...");
+            Disable();
+            event.Veto();
+            return;
+        }
         worker_.request_stop();
         if (worker_.joinable()) worker_.join();
         event.Skip();
@@ -494,6 +508,7 @@ void MainFrame::update_buttons()
     export_->Enable(ready);
     GetMenuBar()->Enable(wxID_OPEN, !busy_);
     GetMenuBar()->Enable(wxID_SAVE, ready);
+    GetMenuBar()->Enable(export_csv_id, ready);
     GetMenuBar()->Enable(calculate_id, source_ && !busy_);
     fields_[override_up]->Enable(up_enabled_->GetValue());
     fields_[override_down]->Enable(down_enabled_->GetValue());
@@ -505,7 +520,7 @@ void MainFrame::invalidate()
 {
     profile_label_->SetLabel("Calibration: current settings (save to keep)");
     ++revision_;
-    worker_.request_stop();
+    if (busy_ && operation_ == lean::job::Kind::calculate) worker_.request_stop();
     completed_.reset();
     changes_->set_result({});
     output_preview_->clear();
@@ -584,6 +599,42 @@ lean::Settings MainFrame::read_settings() const
     return s;
 }
 
+void MainFrame::start_operation(lean::job::Request request)
+{
+    if (busy_) return;
+    auto completion = std::make_shared<lean::job::Completion>();
+    auto event = std::make_unique<wxThreadEvent>(EVT_CORRECTION_DONE);
+    event->SetPayload(completion);
+    operation_ = request.kind;
+    busy_ = true;
+    const char* label = operation_ == lean::job::Kind::open ? "Opening input..." :
+        operation_ == lean::job::Kind::calculate ? "Calculating and preparing reports..." :
+        "Validating and exporting... Cancel is available until publication begins.";
+    SetStatusText(label);
+    update_buttons();
+    try {
+        worker_ = std::jthread([this, request = std::move(request), completion,
+                               event = std::move(event)](std::stop_token stop) mutable {
+            *completion = lean::job::execute(std::move(request), stop);
+            wxQueueEvent(this, event.release());
+        });
+    } catch (...) {
+        busy_ = false;
+        update_buttons();
+        throw;
+    }
+}
+
+void MainFrame::cancel_operation()
+{
+    if (!busy_) return;
+    worker_.request_stop();
+    // Keep a previously loaded input/result when cancelling open or export.
+    if (operation_ == lean::job::Kind::calculate) ++revision_;
+    SetStatusText("Cancellation requested; waiting for the operation to finish safely...");
+    cancel_->Disable();
+}
+
 void MainFrame::open_file()
 {
     if (busy_) return;
@@ -592,19 +643,10 @@ void MainFrame::open_file()
         wxFD_OPEN | wxFD_FILE_MUST_EXIST);
     if (dialog.ShowModal() != wxID_OK) return;
     try {
-        const auto path = path_from_wx(dialog.GetPath());
-        auto source = std::make_shared<const lean::Source>(lean::files::load(path));
-        input_path_ = path;
-        source_ = std::move(source);
-        invalidate();
-        path_label_->SetLabel(dialog.GetPath() + " | " + text(source_->encoding));
-        path_label_->SetToolTip(dialog.GetPath());
-        auto input = lean::preview::code(source_->text);
-        input_preview_->set_document(input);
-        compare_input_->set_document(std::move(input));
-        notebook_->SetSelection(1);
-        SetStatusText("Input loaded. Check calibration and pen heights, then Calculate.");
-        Layout();
+        lean::job::Request request;
+        request.kind = lean::job::Kind::open;
+        request.input_path = path_from_wx(dialog.GetPath());
+        start_operation(std::move(request));
     } catch (const std::exception& error) {
         wxMessageBox(text(error.what()), "Open failed", wxOK | wxICON_ERROR, this);
     }
@@ -667,36 +709,19 @@ void MainFrame::calculate()
 {
     if (!source_ || busy_) return;
     try {
-        auto completion = std::make_shared<Completion>();
-        completion->settings = read_settings();
-        lean::validate_settings(completion->settings);
-        bool choose_area=false;
-        try { choose_area=lean::needs_area_choice(*source_,completion->settings); }
-        catch(const std::exception&) { /* Calculation below reports invalid input with source links. */ }
-        if(choose_area){
-            wxArrayString choices;choices.Add("Correct inside only");choices.Add("Extend boundary values");choices.Add("Extend boundary slopes");
-            wxSingleChoiceDialog choice(this,"This job leaves the calibrated area. Choose one policy for the job.\nInside-only correction may add Z-only boundary transitions.","Outside calibrated area",choices);
-            choice.SetSelection(0);if(choice.ShowModal()!=wxID_OK)return;
-            advanced_.outside=static_cast<lean::Outside>(choice.GetSelection()+1);completion->settings.outside=advanced_.outside;
-        }
-        completion->revision = revision_;
-        completion->source = source_;
+        lean::job::Request request;
+        request.kind = lean::job::Kind::calculate;
+        request.settings = read_settings();
+        lean::validate_settings(request.settings);
+        request.revision = revision_;
+        request.source = source_;
         completed_.reset();
         changes_->set_result({});
         output_preview_->clear(); compare_output_->clear(); diff_preview_->clear(); messages_->Clear();
-        auto event = std::make_unique<wxThreadEvent>(EVT_CORRECTION_DONE);
-        event->SetPayload(completion);
-        busy_ = true;
         summary_->SetLabel("Calculating from the original input...");
-        update_buttons();
-        worker_ = std::jthread([this, completion, event = std::move(event)](std::stop_token stop) mutable {
-            completion->result = lean::calculate(*completion->source, completion->settings, stop);
-            // wxQueueEvent transfers ownership; the main thread handles the UI.
-            wxQueueEvent(this, event.release());
-        });
+        start_operation(std::move(request));
     } catch (const std::exception& error) {
-        busy_ = false;
-        update_buttons();
+        summary_->SetLabel("Calculation could not start.");
         wxMessageBox(text(error.what()), "Cannot calculate", wxOK | wxICON_ERROR, this);
     }
 }
@@ -705,13 +730,66 @@ void MainFrame::receive(wxThreadEvent& event)
 {
     if (worker_.joinable()) worker_.join();
     busy_ = false;
-    const auto completion = event.GetPayload<std::shared_ptr<Completion>>();
-    if (completion->revision != revision_) {
-        summary_->SetLabel("Calculation discarded after settings changed or cancellation. Calculate again when ready.");
-        update_buttons();
+    const auto done = event.GetPayload<std::shared_ptr<lean::job::Completion>>();
+    update_buttons();
+    if (closing_) {
+        if (!done->error.empty()) wxMessageBox(text(done->error), "Operation failed", wxOK | wxICON_ERROR, this);
+        Close();
         return;
     }
-    completed_ = completion;
+    if (!done->error.empty()) {
+        SetStatusText("Operation failed; see the error details.");
+        if (done->request.kind == lean::job::Kind::calculate) summary_->SetLabel("Calculation failed.");
+        wxMessageBox(text(done->error), "Operation failed", wxOK | wxICON_ERROR, this);
+        return;
+    }
+    if (done->cancelled) {
+        if (done->request.kind == lean::job::Kind::calculate) summary_->SetLabel("Calculation cancelled. Calculate again when ready.");
+        SetStatusText("Operation cancelled. No new files published.");
+        return;
+    }
+    if (done->request.kind == lean::job::Kind::export_gcode || done->request.kind == lean::job::Kind::export_csv) {
+        const auto path = text(lean::files::utf8_path(done->request.destination));
+        wxString saved = "Saved:\n" + path;
+        if (done->request.kind == lean::job::Kind::export_gcode) saved += "\n\nReport:\n" + path + ".report.json";
+        wxMessageBox(saved, "Export complete", wxOK | wxICON_INFORMATION, this);
+        SetStatusText("Export complete (" + text(lean::number(done->elapsed_ms, 0)) + " ms). Original input preserved.");
+        return;
+    }
+    if (done->request.kind == lean::job::Kind::open) {
+        input_path_ = done->request.input_path;
+        source_ = done->loaded;
+        invalidate();
+        const auto path = text(lean::files::utf8_path(input_path_));
+        path_label_->SetLabel(path + " | " + text(source_->encoding));
+        path_label_->SetToolTip(path);
+        input_preview_->set_document(done->input);
+        compare_input_->set_document(std::move(done->input));
+        notebook_->SetSelection(1);
+        SetStatusText("Input loaded (" + text(lean::number(done->elapsed_ms, 0)) + " ms). Check calibration, then Calculate.");
+        Layout();
+        return;
+    }
+    if (done->request.revision != revision_) {
+        summary_->SetLabel("Calculation discarded after settings changed or cancellation. Calculate again when ready.");
+        return;
+    }
+    if (done->needs_area_choice) {
+        wxArrayString choices; choices.Add("Correct inside only"); choices.Add("Extend boundary values"); choices.Add("Extend boundary slopes");
+        wxSingleChoiceDialog choice(this, "This job leaves the calibrated area. Choose one policy for the job.\nInside-only correction may add Z-only boundary transitions.", "Outside calibrated area", choices);
+        choice.SetSelection(0);
+        if (choice.ShowModal() == wxID_OK) {
+            advanced_.outside = static_cast<lean::Outside>(choice.GetSelection() + 1);
+            calculate();
+        } else {
+            summary_->SetLabel("Calculation cancelled before selecting an outside-area policy.");
+            SetStatusText("Ready to calculate.");
+        }
+        return;
+    }
+    const auto displayed = std::chrono::steady_clock::now();
+    completed_ = done->calculated;
+
     const auto& r = completed_->result;
     std::string diagnostics;
     if (!r.source_z_levels.empty()) {
@@ -723,23 +801,27 @@ void MainFrame::receive(wxThreadEvent& event)
         diagnostics += "Job | NOTE | Source XY bounds (all moves): X " + lean::number(*r.x_min) +
             " to " + lean::number(*r.x_max) + "; Y " + lean::number(*r.y_min) +
             " to " + lean::number(*r.y_max) + " mm.\n";
-    messages_->set_result(r,diagnostics);
-    changes_->set_result(std::shared_ptr<const lean::Result>(completed_, &completed_->result));
+    diagnostics += "Job | NOTE | Calculation/preflight: " + lean::number(completed_->calculation_ms, 0) +
+        " ms; report preparation: " + lean::number(completed_->preparation_ms, 0) + " ms.\n";
+    messages_->set_result(completed_->diagnostics,diagnostics);
+    changes_->set_result(std::shared_ptr<const lean::Result>(completed_, &completed_->result),
+        std::shared_ptr<const lean::preview::Diagnostics>(completed_, &completed_->diagnostics));
     if (r.success) {
-        auto output = lean::preview::mapped_code(r.output,r.output_sources);
+        auto output = completed_->output;
         output_preview_->set_document(output);
         compare_output_->set_document(std::move(output));
-        diff_preview_->set_document(lean::preview::mapped_diff(completed_->source->text, r.output,r.output_sources));
+        diff_preview_->set_document(completed_->diff);
         sync_code_scroll(compare_input_, true, true);
         const std::string summary =
             std::to_string(r.replaced) + " Z words written | " + std::to_string(r.inserted) +
             " Z words added | " + std::to_string(r.clamped) + " clamped | " +
-            std::to_string(r.skipped_lifts.size()) + " pen lifts skipped | " + std::to_string(r.generated_moves) + " segments added | " + std::to_string(r.feed_changes.size()) + " feed edits\nDrawing Z: " +
+            std::to_string(r.skipped_lifts.size()) + " pen lifts skipped | " + std::to_string(r.generated_moves) + " generated moves | " + std::to_string(r.feed_changes.size()) + " feed edits\n" +
+            std::to_string(r.omitted) + " omitted moves | " + std::to_string(completed_->counts.warnings) + " warnings\nDrawing Z: " +
             (r.drawing_min && r.drawing_max ? lean::number(*r.drawing_min) + " to " + lean::number(*r.drawing_max) + " mm"
                                           : "not applicable (servo-only input)");
         summary_->SetLabel(text(summary));
         notebook_->SetSelection(0);
-        SetStatusText(!lean::preview::diagnostic_rows(r).critical.empty() ? "Ready to export. Review warnings in Changes and Messages." :
+        SetStatusText(!completed_->diagnostics.critical.empty() ? "Ready to export. Review warnings in Changes and Messages." :
                                  "Output validated. Ready to export to a new file.");
     } else {
         summary_->SetLabel(r.cancelled ? "Calculation cancelled." : "Calculation blocked. See Messages for the source line and reason.");
@@ -749,23 +831,25 @@ void MainFrame::receive(wxThreadEvent& event)
     }
     update_buttons();
     Layout();
+    const auto display_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - displayed).count();
+    SetStatusText(GetStatusBar()->GetStatusText() + " Display: " + text(lean::number(display_ms, 0)) + " ms.");
 }
 
-void MainFrame::export_file()
+void MainFrame::export_file(bool csv)
 {
     if (busy_ || !completed_ || !completed_->result.success || completed_->revision != revision_) return;
-    const auto filename = text(lean::files::utf8_path(input_path_.stem())) + ".corrected.gcode";
-    wxFileDialog dialog(this, "Export corrected G-code to a new file",
+    const auto filename = text(lean::files::utf8_path(input_path_.stem())) + (csv ? ".changes.csv" : ".corrected.gcode");
+    wxFileDialog dialog(this, csv ? "Export affected lines to a new CSV file" : "Export corrected G-code to a new file",
         text(lean::files::utf8_path(input_path_.parent_path())), filename,
-        "G-code files (*.gcode)|*.gcode|All files (*.*)|*.*", wxFD_SAVE);
+        csv ? "CSV files (*.csv)|*.csv" : "G-code files (*.gcode)|*.gcode|All files (*.*)|*.*", wxFD_SAVE);
     if (dialog.ShowModal() != wxID_OK) return;
     try {
-        lean::files::export_new(input_path_, path_from_wx(dialog.GetPath()),
-            *completed_->source, completed_->settings, completed_->result);
-        wxMessageBox("Saved:\n" + dialog.GetPath() + "\n\nReport:\n" +
-                     dialog.GetPath() + ".report.json",
-                     "Export complete", wxOK | wxICON_INFORMATION, this);
-        SetStatusText("Exported G-code and report. Original input preserved.");
+        lean::job::Request request;
+        request.kind = csv ? lean::job::Kind::export_csv : lean::job::Kind::export_gcode;
+        request.input_path = input_path_;
+        request.destination = path_from_wx(dialog.GetPath());
+        request.snapshot = completed_;
+        start_operation(std::move(request));
     } catch (const std::exception& error) {
         wxMessageBox(text(error.what()), "Export failed", wxOK | wxICON_ERROR, this);
     }

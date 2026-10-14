@@ -320,11 +320,11 @@ void validate_compatible(const Source& source, const Result& result, std::stop_t
        make_report(source,s,expected)!=make_report(source,s,result))
         throw Failure(0,"Output validation failed: compatibility replay changed output, geometry, commands or source/report mapping.");
 }
-bool compatible_needs_area_choice(const Source& source,const Settings& s) {
-    const auto imported=normalize(source,s,{});
+bool compatible_needs_area_choice(const Source& source,const Settings& s,std::stop_token stop) {
+    const auto imported=normalize(source,s,stop);
     if(s.servo_pen && !imported.has_z) return false;
     auto inner=s;inner.convert_paths=false;inner.servo_pen=false;
-    try { return needs_area_choice(imported.source,inner); }
+    try { return needs_area_choice(imported.source,inner,stop); }
     catch(const Failure& e) {throw Failure(e.line?imported.mapping.at(e.line-1).source:0,e.what());}
 }
 }

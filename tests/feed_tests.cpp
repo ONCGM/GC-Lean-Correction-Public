@@ -91,7 +91,7 @@ int main(int argc,char** argv){
         Settings s;s.drawing_feed=1000;s.z_speed_limit=33.33333;
         const auto json=profiles::serialize({"feeds",s});require(profiles::serialize(profiles::parse(json))==json,"Feed settings lost");
         auto v4=json;auto a=v4.find(",\n  \"drawing_feed\"");auto b=v4.find(",\n  \"grid_rows\"",a);v4.erase(a,b-a);
-        v4.replace(v4.find("\"schema_version\":5"),18,"\"schema_version\":4");require(!profiles::parse(v4).settings.drawing_feed,"Old profile enabled feeds");
+        v4.replace(v4.find("\"schema_version\":6"),18,"\"schema_version\":4");require(!profiles::parse(v4).settings.drawing_feed,"Old profile enabled feeds");
         auto invalid=s;invalid.travel_feed=0;rejects([&]{validate_settings(invalid);});invalid=s;invalid.z_speed_limit=std::nan("");rejects([&]{validate_settings(invalid);});
         const auto source=decode(stroke);auto good=run(stroke,s);auto bad=good;
         bad.output.replace(bad.output.find("F1000"),5,"F2000");rejects([&]{validate_output(source,bad);});
