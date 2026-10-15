@@ -1,0 +1,53 @@
+GC LEAN CORRECTION 0.2.0 - WINDOWS X64 CANDIDATE
+
+START
+1. Extract the ENTIRE ZIP into a normal folder you can write to.
+2. Open that folder and double-click GCLean.exe.
+3. Keep gc_lean_desktop.exe and all included DLLs in the same folder.
+
+Requires 64-bit Windows 10 or Windows 11. Visual Studio, CMake and a wxWidgets
+installation are not needed to use the package. Microsoft C++ runtime DLLs and
+wxWidgets DLLs are included beside the app. No administrator install is required.
+This is an extract-and-run package, not an MSI/setup installer.
+
+GCLean.exe checks for missing files and attempts to load the required DLLs before
+starting the main application. If a component is missing or cannot load, it
+shows a message identifying the problem. It does not install or download anything.
+For an incomplete/damaged package, extract a fresh copy of the full ZIP. Installing
+a Microsoft runtime alone will not restore missing wxWidgets/application files.
+
+FIRST WORKFLOW
+Open G-code -> check calibration and pen heights -> Calculate -> inspect Drawing
+preview, Changes and Messages -> Export corrected G-code and the matching report.
+Use About and FAQ / Explainer for credits and an introduction. USAGE.md has detail.
+
+Export calibration routine opens one dialog for bounds, inset, source destination
+and preview. Its first save is an UNCORRECTED template. Calculate and Export to
+apply calibration. Circles and sewing stay within its chosen plot borders; each
+of the four cells includes diagonal X sewing. Existing measurements are unchanged.
+
+FILES AND UPDATES
+Original G-code is preserved by correction/export. Save back in the input editor
+is an explicit edit and keeps a numbered backup. Repeated output names receive
+counters. Saved jobs refer to source paths; move sources carefully.
+App preferences are stored in the user's local application-data directory under
+GCLeanCorrection. Profiles/jobs are saved where you choose. This package shares
+preferences with the development build; it is not a separate calibration profile.
+For an update, close the app and extract the new ZIP into a new folder. Do not mix
+DLLs from different packages. Delete an old extracted folder only when no files
+you want to keep have been saved inside it. Saved profiles/jobs are not migrated
+or deleted by extraction.
+
+VERIFICATION
+The ZIP has a companion .sha256 file. SHA256SUMS.txt inside the package lists all
+other packaged file hashes. Windows PowerShell Get-FileHash -Algorithm SHA256 can
+be used to compare a file with its recorded hash. A matching hash detects a changed
+file but does not authenticate who supplied it. This candidate is not code-signed.
+
+This candidate still needs the clean-machine and interactive checks listed in
+CLEAN-WINDOWS-CHECKLIST.md. It does not connect to or control your machine.
+
+CREDITS
+ONCGM - project direction and development: https://github.com/ONCGM
+Codex - AI-assisted development.
+Third-party notices are in licenses/ and THIRD-PARTY-NOTICES.txt.

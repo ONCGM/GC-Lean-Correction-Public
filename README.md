@@ -83,3 +83,12 @@ verify the counts, extrema, XY preservation, and Z precision; Node is not needed
 The app supports the explicit absolute-mm G0/G1 subset documented in the usage
 guide. These fixture results do not establish compatibility with every exporter.
 
+
+## Packaged Windows candidate
+
+A repeatable extract-and-run Windows x64 package is now available locally under
+`out/packages`. Run **GCLean.exe** from the fully extracted folder. The launcher
+checks the bundled wxWidgets/Microsoft runtimes and reports missing or damaged
+components. No runtime installation is normally needed for a complete package.
+See [packaging instructions](docs/PACKAGING.md) for generation and verification.
+Clean Windows and remaining interactive checks are still pending.

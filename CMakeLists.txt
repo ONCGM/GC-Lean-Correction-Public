@@ -120,6 +120,13 @@ if(GC_LEAN_BUILD_DESKTOP)
     target_sources(gc_lean_desktop PRIVATE src/desktop/calibration_dialog.cpp)
     target_link_libraries(gc_lean_desktop PRIVATE wxWidgets::wxWidgets gc_lean_jobs)
     set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT gc_lean_desktop)
+    if(WIN32 AND MSVC AND NOT GC_LEAN_ENABLE_ASAN)
+        add_executable(gc_lean_launcher WIN32 src/desktop/launcher.cpp)
+        set_target_properties(gc_lean_launcher PROPERTIES
+            OUTPUT_NAME GCLean
+            MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+        target_link_libraries(gc_lean_launcher PRIVATE user32)
+    endif()
 
     # Import libraries are used at link time; DLLs are needed when Windows runs
     # the program. Local presets select the matching Debug or Release DLLs.

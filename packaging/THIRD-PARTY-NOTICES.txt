@@ -1,0 +1,33 @@
+GC LEAN CORRECTION - THIRD-PARTY COMPONENTS
+
+Application development: ONCGM (https://github.com/ONCGM), with Codex assistance.
+This document records third-party notices; it does not select or grant a new
+license for the application itself.
+
+wxWidgets 3.3.3
+Copyright (c) 1992-2026 Julian Smart, Vadim Zeitlin, Stefan Csomor,
+Robert Roebling, and other wxWidgets contributors.
+https://www.wxwidgets.org/
+https://github.com/wxWidgets/wxWidgets/releases/tag/v3.3.3
+The original notices from the matching official source archive are under
+licenses/wxWidgets-3.3.3/. See docs/licence.txt and docs/lgpl.txt for the wxWindows
+Library Licence and its exception. Additional notices are retained for embedded
+libraries including Scintilla, Lexilla, zlib, libpng, JPEG, TIFF, Expat, PCRE2,
+NanoSVG, libwebp, LunaSVG/plutovg and Unicode data. Some components may be unused
+by this application's selected features; notices are retained conservatively.
+This software is based in part on the work of the Independent JPEG Group.
+
+Microsoft Visual C++ runtime
+Copyright Microsoft Corporation. The packaged, unmodified release runtime DLLs
+come from the installed Visual Studio VC/Redist/MSVC/x64 CRT directory. Their
+version is recorded in build-info.json. No Debug/nonredistributable runtimes,
+compiler, SDK, CMake executable or Windows system DLLs are packaged.
+The installed Redist.txt pointer is retained as licenses/Microsoft-Redist.txt.
+Redistribution terms and file list:
+https://learn.microsoft.com/en-us/visualstudio/releases/2026/redistribution
+Runtime deployment documentation:
+https://learn.microsoft.com/en-us/cpp/windows/deployment-in-visual-cpp
+
+The launcher uses a statically linked Microsoft runtime. Its Windows DLL imports
+are audited separately so it can report missing components in the main package.
+Windows 10/11 supplies the Universal C Runtime and other Windows API components.

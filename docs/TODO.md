@@ -1,3 +1,36 @@
+# Windows package candidate — 15 October 2026
+
+Owner authorized rebuilding the final About credit placement and starting the
+remaining packaging TODO. Also requested component detection/install prompts.
+
+Implemented:
+- Rebuilt Release with credits at the bottom of About and the ONCGM link.
+- Added GCLean.exe, a static-runtime launcher. It detects missing required files,
+  probes actual DLL loading, and displays an actionable failure message. It makes
+  no automatic downloads or system changes. The full package supplies its runtimes.
+- Added scripts/package-windows.ps1: Release build/tests, recursive x64 DLL audit,
+  wx/CRT staging, matching upstream license notices, user docs, provenance,
+  payload hashes and ZIP checksum. Only Windows dependencies remain external.
+- Added scripts/verify-package.ps1: extract/check hashes, runtime-load probe using
+  restricted PATH, and missing/damaged-runtime regressions in a disposable copy.
+- Added packaging quick start, release notes, third-party notices and clean-Windows
+  checklist. See docs/PACKAGING.md for repeatable packaging commands.
+
+Candidate: out/packages/GC-Lean-Correction-0.2.0-windows-x64-candidate-20261015-171120.zip
+SHA256: 864df07b7de7b6879afedc7f8ae78c277bedeb6342f762b366a76a9e82e302b6
+
+Verification: Release desktop/launcher build and all 12 CTest groups passed
+(1.61 s). Launcher has only Windows DLL imports. Archive/payload hashes passed;
+DLL load probe passed in an extracted path with spaces and a non-ASCII character.
+Missing runtime returns 2; damaged runtime returns 5; restored hashes passed.
+The JSON verification report is alongside the ZIP. git diff --check passed.
+
+Still pending: clean Windows extraction/GUI launch without development tools,
+interactive GUI/display-scale checks, ASan GUI and IDE stepping, and outstanding
+physical plotting checks. Windows Sandbox is not installed here. Restricted PATH
+and a successful DLL load are not a clean-machine or interactive-GUI pass.
+Package remains a local, unsigned candidate. No application distribution license
+was selected, no installation was run, and no commit/push/publication occurred.
 # Compact Settings / About / FAQ toolbar group — 15 October 2026
 
 Owner requested a smaller Settings button and About plus FAQ/Explainer buttons
@@ -369,10 +402,10 @@ See INSPECTION.md for cancellation/publication behavior and limitations.
 
 ## 13. Package and verify the Windows application
 
-- [ ] Bundle required runtimes and license notices.
+- [x] Bundle required runtimes and license notices (15 October package candidate).
 - [ ] Test installation and launch without development tools.
 - [ ] Complete ASan GUI interaction and IDE debugging checks.
-- [ ] Run release checks covering geometry, calibration persistence, feeds,
+- [x] Run automated release checks covering geometry, calibration persistence, feeds,
       cancellation, and export.
 
 Existing Debug, Release, and ASan core/file checks passed for the plane
