@@ -9,6 +9,7 @@
 #include "surface_dialog.h"
 #include "compatibility_dialog.h"
 #include "feed_dialog.h"
+#include "calibration_dialog.h"
 #include "core/surface.h"
 #include "core/calibration_sample.h"
 #include <wx/choicdlg.h>
@@ -18,7 +19,9 @@
 #include <wx/checkbox.h>
 #include <wx/choice.h>
 #include <wx/display.h>
+#include <wx/dialog.h>
 #include <wx/filedlg.h>
+#include <wx/hyperlink.h>
 #include <wx/listctrl.h>
 #include <wx/menu.h>
 #include <wx/msgdlg.h>
@@ -37,6 +40,7 @@
 #include <wx/textctrl.h>
 #include <wx/thread.h>
 #include <wx/utils.h>
+#include <wx/wrapsizer.h>
 
 #include <algorithm>
 #include <charconv>
@@ -99,6 +103,61 @@ constexpr int remove_file_id = wxID_HIGHEST + 9;
 constexpr int calibration_sample_id = wxID_HIGHEST + 10;
 constexpr int clear_job_id = wxID_HIGHEST + 11;
 constexpr int reset_calibration_id = wxID_HIGHEST + 12;
+constexpr int explainer_id = wxID_HIGHEST + 13;
+
+void show_information(wxWindow* parent, bool faq)
+{
+    wxDialog dialog(parent,wxID_ANY,faq ? "FAQ / Explainer" : "About GC Lean Correction",
+                    wxDefaultPosition,wxDefaultSize,wxDEFAULT_DIALOG_STYLE|wxRESIZE_BORDER);
+    auto* layout=new wxBoxSizer(wxVERTICAL);
+    const wxString content=faq ?
+        "HOW DO I GET STARTED?\n"
+        "Open G-code, check the calibration and pen heights, then Calculate. Review Drawing preview, Changes and Messages. Export saves corrected G-code and a matching JSON report to new files. Recalculate after changing input or settings.\n\n"
+        "WHAT DOES CALIBRATION CHANGE?\n"
+        "Calibration adjusts drawing Z to follow the work surface. Plane mode uses the X/Y slope offsets; grid modes use measured positions and heights. Generated subdivisions follow the existing XY path. This does not fix an incorrect drawing coordinate.\n\n"
+        "HOW DO I USE THE CALIBRATION ROUTINE?\n"
+        "Choose Export calibration routine below Edit calibration grid. The dialog starts with the current bounds. It draws nine 5 mm-radius circles, horizontal/vertical sewing, and an X in each of the four cells. All strokes stay inside the plot borders.\n"
+        "Center inset must be at least 5 mm. At 5 mm the corner circles touch the borders and extend inward. Each dimension must be at least twice the inset plus 20 mm.\n"
+        "Save source and preview creates an UNCORRECTED template. Review it, Calculate, then Export for corrected output. Routine options do not move or replace your measured calibration points. Z-axis pen mode is required.\n\n"
+        "WHY DOES THE APP ASK ABOUT OUTSIDE-AREA CORRECTION?\n"
+        "Some movement leaves the calibrated area. Choose inside-only correction, boundary values or boundary slopes deliberately. Keeping a routine inside its plot borders does not guarantee it is inside a smaller measured calibration area.\n\n"
+        "WHAT IS THE DIFFERENCE BETWEEN SETTINGS, PROFILES AND JOBS?\n"
+        "Settings controls app preferences such as window size, startup calibration and Diff scrolling. A calibration profile stores processing/calibration settings. A saved job stores source-file references and independent settings for each file; it is not a copy of the source files.\n\n"
+        "WHAT DO REMOVE, CLEAR AND RESET DO?\n"
+        "Remove selected file removes its entry from the job, without deleting the disk file. Clear job / start fresh closes loaded entries and restores current defaults after confirmation. Reset profile / calibration restores defaults for the current file/settings, leaving other loaded files and saved profiles alone.\n\n"
+        "CAN I EDIT THE INPUT?\n"
+        "Use Input > Edit here or Edit input. Save back writes the source and keeps a numbered .before-edit backup; Cancel leaves the disk source unchanged. External changes are checked before saving. Recalculate after saving.\n\n"
+        "WHY ARE OUTPUT FILENAMES NUMBERED?\n"
+        "Existing files are preserved. Collisions use the next .N suffix; corrected G-code and its report share a matching name. Check the displayed saved path.\n\n"
+        "WHY IS EXPORT DISABLED?\n"
+        "A successful, current calculation is required. Finish or cancel input editing, check Messages for errors, then Calculate again. Review warnings and the corrected preview before plotting.\n\n"
+        "DOES THIS APP CONTROL MY MACHINE?\n"
+        "No. It prepares and exports files. Send the reviewed output through your usual controller software. The preview is not a physical test of your machine or workpiece."
+        :
+        "GC Lean Correction\n\n"
+        "A Windows G-code preparation tool for pen plotting on tilted or uneven surfaces.\n\n"
+        "Apply plane or measured-grid Z correction, inspect before/after paths and line changes, manage calibration profiles and multi-file jobs, and export corrected G-code with reports.\n\n"
+        "Built with C++20, wxWidgets and CMake.\n\n"
+        "This app prepares files; it does not connect to or control the plotting machine.\n\n"
+        "See FAQ / Explainer for the workflow, calibration routine, profiles, jobs and file handling.\n\n"
+        "DEVELOPMENT CREDITS\n"
+        "ONCGM - project direction and development.\n"
+        "Codex - AI-assisted development.";
+    auto* body=new wxTextCtrl(&dialog,wxID_ANY,content,wxDefaultPosition,wxDefaultSize,wxTE_MULTILINE|wxTE_READONLY);
+    body->SetName(faq ? "Frequently asked questions and workflow explanation" : "About GC Lean Correction");
+    layout->Add(body,1,wxEXPAND|wxALL,dialog.FromDIP(12));
+    if(!faq)
+        layout->Add(new wxHyperlinkCtrl(&dialog,wxID_ANY,"ONCGM - https://github.com/ONCGM","https://github.com/ONCGM"),
+                    0,wxLEFT|wxRIGHT|wxBOTTOM,dialog.FromDIP(12));
+    auto* close=new wxButton(&dialog,wxID_CANCEL,"Close");
+    layout->Add(close,0,wxALIGN_RIGHT|wxLEFT|wxRIGHT|wxBOTTOM,dialog.FromDIP(12));
+    dialog.SetSizer(layout);
+    const int index=wxDisplay::GetFromWindow(parent);
+    const auto area=wxDisplay(index==wxNOT_FOUND?0:index).GetClientArea();
+    const auto desired=dialog.FromDIP(faq ? wxSize(720,640) : wxSize(580,440));
+    dialog.SetSize(std::min(desired.x,area.width*9/10),std::min(desired.y,area.height*9/10));
+    dialog.CentreOnParent();dialog.ShowModal();
+}
 wxString text(std::string_view value)
 {
     return wxString::FromUTF8(value.data(), value.size());
@@ -217,26 +276,42 @@ MainFrame::MainFrame()
     job_menu->Append(wxID_PREFERENCES, "Settings...");
     auto* menus = new wxMenuBar;
     menus->Append(file_menu, "&File"); menus->Append(job_menu, "&Job");
+    auto* help_menu=new wxMenu;
+    help_menu->Append(explainer_id,"FAQ / Explainer...");
+    help_menu->Append(wxID_ABOUT,"About...");
+    menus->Append(help_menu,"&Help");
     SetMenuBar(menus);
     CreateStatusBar();
 
     auto* panel = new wxPanel(this);
     auto* outer = new wxBoxSizer(wxVERTICAL);
-    auto* toolbar = new wxBoxSizer(wxHORIZONTAL);
+    // Keep natural button widths; the default stretches each row's last item.
+    auto* toolbar = new wxWrapSizer(wxHORIZONTAL,wxREMOVE_LEADING_SPACES);
+    auto separator=[&]{toolbar->Add(new wxStaticText(panel,wxID_ANY,"|"),0,wxALIGN_CENTER_VERTICAL|wxRIGHT,8);};
     open_ = new wxButton(panel, wxID_OPEN, "Open G-code...");
     calculate_ = new wxButton(panel, calculate_id, "Calculate");
     cancel_ = new wxButton(panel, wxID_CANCEL, "Cancel");
     export_ = new wxButton(panel, wxID_SAVE, "Export...");
     for (auto* button : {open_, calculate_, cancel_, export_})
         toolbar->Add(button, 0, wxRIGHT, 8);
-    toolbar->AddSpacer(FromDIP(8));
+    separator();
+    auto* remove_button=new wxButton(panel,remove_file_id,"Remove selected file");
+    remove_button->SetToolTip("Remove the selected entry from this job. Does not delete the file on disk.");
+    toolbar->Add(remove_button,0,wxRIGHT,8);
+    toolbar->Add(new wxButton(panel,clear_job_id,"Clear job / start fresh..."),0,wxRIGHT,8);
+    separator();
     toolbar->Add(new wxButton(panel, load_profile_id, "Load profile..."), 0, wxRIGHT, 8);
     toolbar->Add(new wxButton(panel, save_profile_id, "Save profile..."), 0, wxRIGHT, 8);
+    auto* reset_button=new wxButton(panel,reset_calibration_id,"Reset profile / calibration...");
+    reset_button->SetToolTip("Restore defaults for current settings. Other files, saved profiles and startup preferences are unchanged.");
+    toolbar->Add(reset_button,0,wxRIGHT,8);
     toolbar->Add(new wxButton(panel, example_id, "Load example calibration"), 0, wxRIGHT, 8);
-    toolbar->Add(new wxButton(panel, wxID_PREFERENCES, "Settings..."), 0, wxRIGHT, 8);
-    toolbar->AddStretchSpacer();
-    toolbar->Add(new wxStaticText(panel, wxID_ANY, "Surface compensation | millimeters"),
-                 0, wxALIGN_CENTER_VERTICAL);
+    separator();
+    auto* help_group=new wxBoxSizer(wxHORIZONTAL);
+    help_group->Add(new wxButton(panel, wxID_PREFERENCES, "Settings..."), 0, wxRIGHT, 8);
+    help_group->Add(new wxButton(panel, wxID_ABOUT, "About..."), 0, wxRIGHT, 8);
+    help_group->Add(new wxButton(panel, explainer_id, "FAQ / Explainer..."), 0, wxRIGHT, 8);
+    toolbar->Add(help_group,0);
     outer->Add(toolbar, 0, wxEXPAND | wxALL, 12);
     path_label_ = new wxStaticText(panel, wxID_ANY, "Open a file to begin.",
                                   wxDefaultPosition, wxDefaultSize, wxST_ELLIPSIZE_MIDDLE);
@@ -249,15 +324,6 @@ MainFrame::MainFrame()
     file_row->Add(new wxButton(panel,edit_input_id,"Edit input..."),0,wxRIGHT,8);
     file_row->Add(new wxButton(panel,save_job_id,"Save job..."),0);
     outer->Add(file_row,0,wxEXPAND|wxLEFT|wxRIGHT|wxBOTTOM,12);
-    auto* reset_row=new wxBoxSizer(wxHORIZONTAL);
-    auto* remove_button=new wxButton(panel,remove_file_id,"Remove selected file");
-    remove_button->SetToolTip("Remove the selected entry from this job. Does not delete the file on disk.");
-    reset_row->Add(remove_button,0,wxRIGHT,8);
-    reset_row->Add(new wxButton(panel,clear_job_id,"Clear job / start fresh..."),0,wxRIGHT,8);
-    auto* reset_button=new wxButton(panel,reset_calibration_id,"Reset profile / calibration...");
-    reset_button->SetToolTip("Restore program defaults for the selected file/current settings. Other files, saved profiles and startup preferences are unchanged.");
-    reset_row->Add(reset_button,0);
-    outer->Add(reset_row,0,wxEXPAND|wxLEFT|wxRIGHT|wxBOTTOM,12);
     file_choice_->Bind(wxEVT_CHOICE,[this](wxCommandEvent& e){select_file(e.GetSelection());});
 
     auto* splitter = new wxSplitterWindow(panel, wxID_ANY, wxDefaultPosition,
@@ -275,6 +341,7 @@ MainFrame::MainFrame()
     left->Add(surface_,0,wxEXPAND|wxALL,8);
     auto* edit_grid=new wxButton(settings_panel,wxID_ANY,"Edit calibration grid...");
     left->Add(edit_grid,0,wxEXPAND|wxLEFT|wxRIGHT|wxBOTTOM,8);
+    left->Add(new wxButton(settings_panel,calibration_sample_id,"Export calibration routine..."),0,wxEXPAND|wxLEFT|wxRIGHT|wxBOTTOM,8);
     auto* options=new wxButton(settings_panel,wxID_ANY,"Surface / travel options...");
     left->Add(options,0,wxEXPAND|wxLEFT|wxRIGHT|wxBOTTOM,8);
     options->Bind(wxEVT_BUTTON,[this](wxCommandEvent&){try{SurfaceDialog dialog(this,read_settings());if(dialog.ShowModal()==wxID_OK){advanced_=dialog.settings();invalidate();}}catch(const std::exception&e){wxMessageBox(text(e.what()),"Surface options",wxOK|wxICON_ERROR,this);}});
@@ -447,6 +514,7 @@ MainFrame::MainFrame()
     notebook_->AddPage(drawing_, "Drawing preview");
     right_layout->Add(notebook_, 1, wxEXPAND | wxALL, 8);
     right->SetSizer(right_layout);
+    right->Bind(wxEVT_SIZE,[this](wxSizeEvent& event){layout_summary();event.Skip();});
     splitter->SetMinimumPaneSize(FromDIP(300));
     results_splitter->SetMinimumPaneSize(FromDIP(100));
     results_splitter->SetSashGravity(1.0);
@@ -483,6 +551,7 @@ MainFrame::MainFrame()
     Bind(wxEVT_MENU, [this](wxCommandEvent&) { export_file(); }, wxID_SAVE);
     Bind(wxEVT_MENU, [this](wxCommandEvent&) { export_file(true); }, export_csv_id);
     Bind(wxEVT_MENU, [this](wxCommandEvent&) { create_calibration_sample(); }, calibration_sample_id);
+    Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { create_calibration_sample(); }, calibration_sample_id);
     Bind(wxEVT_MENU, [this](wxCommandEvent&) { edit_input(); }, edit_input_id);
     Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { edit_input(); }, edit_input_id);
     Bind(wxEVT_MENU,[this](wxCommandEvent&){saved_job(false);},open_job_id);
@@ -503,6 +572,10 @@ MainFrame::MainFrame()
     Bind(wxEVT_MENU, [this](wxCommandEvent&) { save_profile(); }, save_profile_id);
     Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { edit_preferences(); }, wxID_PREFERENCES);
     Bind(wxEVT_MENU, [this](wxCommandEvent&) { edit_preferences(); }, wxID_PREFERENCES);
+    Bind(wxEVT_BUTTON,[this](wxCommandEvent&){show_information(this,false);},wxID_ABOUT);
+    Bind(wxEVT_MENU,[this](wxCommandEvent&){show_information(this,false);},wxID_ABOUT);
+    Bind(wxEVT_BUTTON,[this](wxCommandEvent&){show_information(this,true);},explainer_id);
+    Bind(wxEVT_MENU,[this](wxCommandEvent&){show_information(this,true);},explainer_id);
     Bind(wxEVT_MENU, [this](wxCommandEvent&) { Close(); }, wxID_EXIT);
     Bind(EVT_CORRECTION_DONE, &MainFrame::receive, this);
     changes_->Bind(wxEVT_LIST_ITEM_ACTIVATED,[this](wxListEvent&event){
@@ -591,6 +664,7 @@ void MainFrame::update_buttons()
     }
     GetMenuBar()->Enable(open_job_id,available);
     GetMenuBar()->Enable(calibration_sample_id,available && files_.size()<lean::sessions::max_files);
+    if(auto* button=FindWindow(calibration_sample_id))button->Enable(available && files_.size()<lean::sessions::max_files);
     GetMenuBar()->Enable(save_job_id,available && !files_.empty());
     open_->Enable(available);
     calculate_->Enable(source_ && available);
@@ -613,6 +687,29 @@ void MainFrame::update_buttons()
     fields_[max_z]->Enable(maximum_enabled_->GetValue());
 }
 
+void MainFrame::set_summary(const wxString& label)
+{
+    summary_text_=label;
+    layout_summary();
+}
+
+void MainFrame::layout_summary()
+{
+    if(!summary_ || laying_out_summary_)return;
+    laying_out_summary_=true;
+    auto* parent=summary_->GetParent();
+    // Rewrap from the original text, not the previously wrapped label. The
+    // notebook shares this sizer: relayout its actual parent after height changes.
+    summary_->SetMinSize(wxSize(0,-1));
+    summary_->SetLabel(summary_text_);
+    summary_->Wrap(std::max(1,parent->GetClientSize().x-16));
+    summary_->InvalidateBestSize();
+    summary_->SetMinSize(wxSize(0,summary_->GetBestSize().y));
+    parent->Layout();
+    parent->Refresh();
+    laying_out_summary_=false;
+}
+
 void MainFrame::invalidate()
 {
     profile_label_->SetLabel("Calibration: current settings (save to keep)");
@@ -625,7 +722,7 @@ void MainFrame::invalidate()
     compare_output_->clear();
     diff_preview_->clear();
     messages_->Clear();
-    summary_->SetLabel(source_ ? "Settings/input changed. Calculate to prepare a new output." : "No calculation yet.");
+    set_summary(source_ ? "Settings/input changed. Calculate to prepare a new output." : "No calculation yet.");
     if(active_file_>=0){files_[active_file_].entry.status="Needs calculation";refresh_files();}
     SetStatusText(source_ ? "Ready to calculate." : "Open a G-code file.");
     update_buttons();
@@ -830,10 +927,10 @@ void MainFrame::calculate()
         drawing_->show(input_drawing_);
         changes_->set_result({});
         output_preview_->clear(); compare_output_->clear(); diff_preview_->clear(); messages_->Clear();
-        summary_->SetLabel("Calculating from the original input...");
+        set_summary("Calculating from the original input...");
         start_operation(std::move(request));
     } catch (const std::exception& error) {
-        summary_->SetLabel("Calculation could not start.");
+        set_summary("Calculation could not start.");
         wxMessageBox(text(error.what()), "Cannot calculate", wxOK | wxICON_ERROR, this);
     }
 }
@@ -855,13 +952,13 @@ void MainFrame::receive(wxThreadEvent& event)
             refresh_files();next_file();return;
         }
         SetStatusText("Operation failed; see the error details.");
-        if (done->request.kind == lean::job::Kind::calculate) summary_->SetLabel("Calculation failed.");
+        if (done->request.kind == lean::job::Kind::calculate) set_summary("Calculation failed.");
         wxMessageBox(text(done->error), "Operation failed", wxOK | wxICON_ERROR, this);
         return;
     }
     if (done->cancelled) {
         pending_files_.clear();
-        if (done->request.kind == lean::job::Kind::calculate) summary_->SetLabel("Calculation cancelled. Calculate again when ready.");
+        if (done->request.kind == lean::job::Kind::calculate) set_summary("Calculation cancelled. Calculate again when ready.");
         SetStatusText("Operation cancelled. No new files published.");
         return;
     }
@@ -909,7 +1006,7 @@ void MainFrame::receive(wxThreadEvent& event)
         return;
     }
     if (done->request.revision != revision_) {
-        summary_->SetLabel("Calculation discarded after settings changed or cancellation. Calculate again when ready.");
+        set_summary("Calculation discarded after settings changed or cancellation. Calculate again when ready.");
         return;
     }
     if (done->needs_area_choice) {
@@ -920,7 +1017,7 @@ void MainFrame::receive(wxThreadEvent& event)
             advanced_.outside = static_cast<lean::Outside>(choice.GetSelection() + 1);
             calculate();
         } else {
-            summary_->SetLabel("Calculation cancelled before selecting an outside-area policy.");
+            set_summary("Calculation cancelled before selecting an outside-area policy.");
             SetStatusText("Ready to calculate.");
         }
         return;
@@ -965,12 +1062,12 @@ void MainFrame::display_result()
             std::to_string(r.omitted) + " omitted moves | " + std::to_string(completed_->counts.warnings) + " warnings\nDrawing Z: " +
             (r.drawing_min && r.drawing_max ? lean::number(*r.drawing_min) + " to " + lean::number(*r.drawing_max) + " mm"
                                           : "not applicable (servo-only input)");
-        summary_->SetLabel(text(summary));
+        set_summary(text(summary));
         notebook_->SetSelection(0);
         SetStatusText(!completed_->diagnostics.critical.empty() ? "Ready to export. Review warnings in Changes and Messages." :
                                  "Output validated. Ready to export to a new file.");
     } else {
-        summary_->SetLabel(r.cancelled ? "Calculation cancelled." : "Calculation blocked. See Messages for the source line and reason.");
+        set_summary(r.cancelled ? "Calculation cancelled." : "Calculation blocked. See Messages for the source line and reason.");
         notebook_->SetSelection(0);
         messages_->GotoPos(0);
         SetStatusText("No exportable output.");
@@ -983,32 +1080,20 @@ void MainFrame::display_result()
 
 void MainFrame::create_calibration_sample()
 {
-    if(busy_ || files_.size()>=lean::sessions::max_files)return;
+    if(busy_ || inline_active_ || files_.size()>=lean::sessions::max_files)return;
     try {
         remember_file();
-        const auto s=read_settings();
-        // Validate before presenting a save dialog; generation is small and bounded.
-        (void)lean::calibration_sample(s);
-        const auto message="Create nine 5 mm-radius circles, then sew horizontally and vertically through every center.\n\n"
-            "XY extents: X "+lean::number(s.grid.xmin-5)+" to "+lean::number(s.grid.xmax+5)+
-            ", Y "+lean::number(s.grid.ymin-5)+" to "+lean::number(s.grid.ymax+5)+" mm.\n"
-            "Source pen-up Z: "+lean::number(s.source_up)+"; drawing Z: "+lean::number(s.drawing_z_max)+".\n"
-            "Feeds (mm/min): draw "+lean::number(s.drawing_feed.value_or(2000))+
-            ", travel "+lean::number(s.travel_feed.value_or(2000))+
-            ", lower "+lean::number(s.lowering_feed.value_or(400))+
-            ", lift "+lean::number(s.lifting_feed.value_or(900))+".\n\n"
-            "The source template is saved and opened for preview. Calculate and Export to apply the current calibration, height overrides and limits. Boundary circles require an outside-area policy.\n"
-            "Confirm the extents fit your machine/workpiece before plotting.";
-        if(wxMessageBox(text(message),"Calibration coverage sample",wxOK|wxCANCEL|wxICON_INFORMATION,this)!=wxOK)return;
-        wxFileDialog dialog(this,"Save calibration sample source",text(lean::files::utf8_path(input_path_.parent_path())),
-            "calibration-3x3.gcode","G-code files (*.gcode)|*.gcode",wxFD_SAVE);
+        const auto settings=read_settings();
+        auto folder=input_path_.parent_path();
+        if(folder.empty())folder=path_from_wx(wxStandardPaths::Get().GetDocumentsDir());
+        CalibrationDialog dialog(this,settings,folder);
         if(dialog.ShowModal()!=wxID_OK)return;
         lean::job::Request request;request.kind=lean::job::Kind::create_sample;
-        request.settings=s;request.destination=path_from_wx(dialog.GetPath());
+        request.settings=settings;request.sample_options=dialog.options();
+        request.destination=dialog.destination();
         start_operation(std::move(request));
-    }catch(const std::exception& error){wxMessageBox(text(error.what()),"Cannot create calibration sample",wxOK|wxICON_ERROR,this);}
+    }catch(const std::exception& error){wxMessageBox(text(error.what()),"Cannot create calibration routine",wxOK|wxICON_ERROR,this);}
 }
-
 void MainFrame::export_file(bool csv)
 {
     if (busy_ || !completed_ || !completed_->result.success || completed_->revision != revision_) return;
@@ -1099,7 +1184,7 @@ void MainFrame::select_file(int index)
     input_preview_->set_document(input);compare_input_->set_document(std::move(input));
     drawing_->show(input_drawing_);
     if(completed_)display_result();
-    else {summary_->SetLabel(text(item.entry.status));if(!source_)messages_->ChangeValue(text(item.entry.status));}
+    else {set_summary(text(item.entry.status));if(!source_)messages_->ChangeValue(text(item.entry.status));}
     refresh_files();update_buttons();Layout();
 }
 void MainFrame::next_file()

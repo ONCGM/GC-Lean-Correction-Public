@@ -1,3 +1,64 @@
+# Compact Settings / About / FAQ toolbar group — 15 October 2026
+
+Owner requested a smaller Settings button and About plus FAQ/Explainer buttons
+beside it. Disabled wxWrapSizer's default last-item stretching; all toolbar
+buttons now retain their natural widths. Settings, About and FAQ / Explainer
+share a compact group that wraps together. Help menu offers both information
+screens as well. Dialogs are scrollable/resizable and fit the current display.
+
+About describes the app and stack. FAQ covers opening/calculating/exporting,
+calibration modes, inward circles and diagonal sewing, bounds/inset constraints,
+profiles/jobs, remove/clear/reset scopes, source editing/backups, numbered files,
+and disabled export. No external service or machine connection is used.
+
+Verification: Release desktop rebuild succeeded; git diff --check passed.
+No new tests were added for this UI-only follow-up. Visual confirmation remains
+pending. Existing processing tests were not rerun; processing logic is unchanged.
+
+# Part B tasks 1-3 — implemented; GUI checks pending, 15 October 2026
+
+Owner authorized tasks 1, 2 and 3. Additional requirements supersede older
+notes allowing circles outside the plot:
+
+- Every drawing stroke must stay inside the selected plot borders. Radius-5 mm
+  corner circles extend inward, with center inset at least 5 mm. Sewing lead-ins,
+  lead-outs and connectors must also remain inside. Larger insets add margin.
+- Add diagonal sewing: an X across each of the four cells between the 3x3
+  centers, in addition to horizontal/vertical passes (eight diagonal strokes).
+- Keep generation bounds/inset separate from measured calibration. Routine
+  positions are sample locations; correction evaluates the existing surface
+  there. Never move stored measurements to the inset positions.
+- Fix summary/notebook overlap by laying out the results parent when the label
+  changes, and rewrap from original text when its available width changes.
+- Move remove/clear/reset controls into the top toolbar, grouped with | separators;
+  wrap the toolbar when needed to retain access at narrower widths/display scales.
+- Add Export calibration routine below Edit calibration grid. Use one modal with
+  integrated bounds/inset/folder/filename controls, XY preview, centers, extents
+  and source destination. Save source -> preview -> Calculate -> corrected Export.
+
+Implemented and saved locally. Release and Debug desktop builds succeeded;
+all 12 CTest groups passed in each (1.52 s / 9.75 s). The completion contract
+checks inward circle centers/radii, all source paths within borders (including
+fractional bounds), exactly two diagonal strokes per cell, invalid dimensions,
+plane/grid defaults, independent generation options, unchanged measured settings,
+and source/export/job filename counters. git diff --check passed.
+
+Manual GUI verification remains pending: the Computer Use app launch approval
+timed out before a window could be inspected. No visual confirmation is claimed.
+ASan was not rerun for this slice. Existing physical/IDE checks remain open.
+
+Owner UI checks:
+1. Load and Calculate without resizing; verify the summary does not overlap
+   tabs or the table. Repeat with longer summaries and narrower windows.
+2. Check all toolbar controls remain accessible at the normal display scale.
+3. Open Export calibration routine; verify current unsaved bounds are prefilled.
+   For 0..190 with inset 5, expect centers 5/95/185 and extents 0..190, with four
+   diagonal Xs. Try inset below 5 and undersized bounds: saving must be disabled.
+4. Change routine bounds/inset, save a source, then Calculate/Export. Existing
+   calibration measurements must remain unchanged. Cancel must write no source.
+
+Packaging remains outside this slice. No commit or push performed.
+
 # Part B calibration export modal — final clarification, 14 October 2026
 
 Owner explicitly requested saving this requirement. The visible Export calibration

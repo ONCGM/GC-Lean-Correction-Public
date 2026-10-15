@@ -32,7 +32,7 @@ Completion execute(Request request, std::stop_token stop)
             sessions::save(q.destination,q.entries,stop);
             break;
         case Kind::create_sample: {
-            auto sample=calibration_sample(q.settings);
+            auto sample=q.sample_options ? calibration_sample(q.settings,*q.sample_options) : calibration_sample(q.settings);
             done.request.destination=files::available_name(q.destination,false,stop);
             done.request.input_path=q.destination;
             sample.name=files::utf8_path(q.destination);

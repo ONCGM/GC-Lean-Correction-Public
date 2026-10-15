@@ -1,5 +1,6 @@
 #pragma once
 #include "core/inspection.h"
+#include "core/calibration_sample.h"
 #include "diagnostics.h"
 #include "preview.h"
 #include "drawing.h"
@@ -28,6 +29,7 @@ struct Request {
     std::shared_ptr<const Source> source;
     Settings settings;
     std::shared_ptr<const Snapshot> snapshot;
+    std::optional<CalibrationSampleOptions> sample_options;
     std::string edited;
     std::vector<sessions::Entry> entries;
 };

@@ -334,4 +334,36 @@ the file and calculation buttons.
 
 ## Calibration coverage sample and numbered exports
 
-Job > Create 3x3 calibration sample creates nine radius-5 mm circles and two serpentine passes through their centers. Use a regular 3x3 grid and review the displayed extents (5 mm outside the grid). The saved source opens for preview; Calculate and Export apply current calibration. See PART-A-CHECKPOINT.md for steps and limits. Repeated exports and saved jobs now increment a trailing filename counter, preserving existing files and pairing each G-code with its report. New-session segment length defaults to 3 mm; saved settings retain their explicit values.
+Use **Export calibration routine...**, directly below **Edit calibration grid...**.
+The Job menu opens the same dialog. One window contains plot bounds, center inset,
+output folder/filename, an XY preview, nine center coordinates and drawing extents.
+Bounds start from the current controls, including unsaved values. A folder Browse
+button is available; saving does not open a second Save As dialog.
+
+The routine draws nine radius-5 mm circles, horizontal and vertical serpentine
+passes through their centers, and an X in each of the four cells between centers
+(eight diagonal strokes, with the pen lifted between diagonals). All paths remain
+inside the selected plot borders. The default 5 mm center inset puts corner circles
+against the borders, extending inward; larger insets add margin. Each dimension
+must be at least twice the inset plus 20 mm so circles do not overlap. With bounds
+0..190 mm and inset 5 mm, center coordinates are 5, 95 and 185 mm; extents are 0..190.
+
+These options change only the generated routine. Existing measured coordinates
+and offsets are unchanged. Plane, linear-grid and smooth-grid calibrations use
+their normal correction at the generated positions; the measured grid need not
+be regular or 3x3. Enlarging the routine beyond calibration coverage still requires
+the normal outside-area policy. Z-axis pen mode is required.
+
+**Save source and preview** writes an uncorrected template and opens it. Inspect
+Drawing preview, then Calculate and Export to produce corrected G-code and its
+paired report. Existing filenames get incrementing counters. The dialog displays
+the selected source destination; if another file takes that name before saving,
+the worker selects the next available name and the loaded input shows that path.
+Repeated corrected exports and saved jobs likewise preserve existing files.
+New-session segment length defaults to 3 mm; saved settings retain explicit values.
+
+Remove selected file, Clear job / start fresh and Reset profile / calibration now
+belong to the top toolbar, separated into groups with `|`. The toolbar wraps as
+needed. Result summaries rewrap and lay out their panel after content changes.
+
+Settings, About and FAQ / Explainer form a compact toolbar group. About describes the application; FAQ / Explainer contains the workflow and answers about calibration, file handling and exports. Both are also available from Help. Information dialogs scroll and resize; toolbar buttons retain natural widths when wrapping.

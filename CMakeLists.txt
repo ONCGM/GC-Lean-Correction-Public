@@ -117,6 +117,7 @@ if(GC_LEAN_BUILD_DESKTOP)
     add_executable(gc_lean_desktop WIN32 src/desktop/main.cpp src/desktop/main_frame.cpp src/desktop/message_view.cpp src/desktop/code_view.cpp src/desktop/settings_dialog.cpp src/desktop/grid_dialog.cpp src/desktop/surface_dialog.cpp src/desktop/compatibility_dialog.cpp src/desktop/feed_dialog.cpp)
     target_sources(gc_lean_desktop PRIVATE src/desktop/drawing_view.cpp)
     target_sources(gc_lean_desktop PRIVATE src/desktop/input_editor.cpp)
+    target_sources(gc_lean_desktop PRIVATE src/desktop/calibration_dialog.cpp)
     target_link_libraries(gc_lean_desktop PRIVATE wxWidgets::wxWidgets gc_lean_jobs)
     set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT gc_lean_desktop)
 

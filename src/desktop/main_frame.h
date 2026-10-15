@@ -48,6 +48,10 @@ private:
     wxCheckBox* sync_scroll_{};
     wxButton *open_{}, *calculate_{}, *cancel_{}, *export_{};
     wxStaticText *path_label_{}, *summary_{}, *profile_label_{};
+    wxString summary_text_{"No calculation yet."};
+    bool laying_out_summary_{};
+    void set_summary(const wxString& text);
+    void layout_summary();
     wxNotebook* notebook_{};
     MessageView* messages_{};
     CodeView *input_preview_{}, *output_preview_{}, *compare_input_{},
