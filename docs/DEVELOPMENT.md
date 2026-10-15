@@ -1,3 +1,20 @@
+## Workflow additions — 14 October 2026
+
+Drawing preparation lives in desktop/drawing.* (wx-independent), with painting in
+drawing_view.*. InputEditor edits full source; io/input_edit.* preserves encodings,
+checks external changes and stages backups/replacements. io/sessions.* stores bounded
+versioned jobs with exact source snapshots; desktop/job.* runs their I/O off-thread.
+MainFrame retains each selected file's settings/result/draft independently.
+See WORKFLOW.md for behavior and GUI checks. workflow_contract covers new data paths.
+Release, Debug and ASan desktop builds succeeded; all 11 CTest groups passed in
+each configuration on 14 October 2026, with no sanitizer errors. Test durations:
+Release 1.71 s, Debug 9.51 s, ASan 21.11 s (single local runs). GUI/IDE checks
+remain manual. The latest UI-only close/save fix was rebuilt in all configurations.
+
+Build environment note: in this session the normalized child environment must use
+`Path=...` (capital P), after unsetting PATH and Path. Uppercase PATH alone lost
+the developer compiler/SDK paths for NMake. No system environment was changed.
+
 ## Responsiveness / inspection — 14 October 2026
 
 `desktop/job.*` provides wx-independent operations with captured input/settings,

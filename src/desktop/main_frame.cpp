@@ -1,4 +1,6 @@
 #include "main_frame.h"
+#include "drawing_view.h"
+#include "input_editor.h"
 #include "code_view.h"
 #include "message_view.h"
 #include "diagnostics.h"
@@ -8,6 +10,7 @@
 #include "compatibility_dialog.h"
 #include "feed_dialog.h"
 #include "core/surface.h"
+#include "core/calibration_sample.h"
 #include <wx/choicdlg.h>
 #include "io/files.h"
 
@@ -28,6 +31,7 @@
 #include <wx/settings.h>
 #include <wx/statbox.h>
 #include <wx/stattext.h>
+#include <wx/stc/stc.h>
 #include <wx/statusbr.h>
 #include <wx/stdpaths.h>
 #include <wx/textctrl.h>
@@ -88,6 +92,13 @@ constexpr int example_id = wxID_HIGHEST + 2;
 constexpr int load_profile_id = wxID_HIGHEST + 3;
 constexpr int save_profile_id = wxID_HIGHEST + 4;
 constexpr int export_csv_id = wxID_HIGHEST + 5;
+constexpr int edit_input_id = wxID_HIGHEST + 6;
+constexpr int open_job_id = wxID_HIGHEST + 7;
+constexpr int save_job_id = wxID_HIGHEST + 8;
+constexpr int remove_file_id = wxID_HIGHEST + 9;
+constexpr int calibration_sample_id = wxID_HIGHEST + 10;
+constexpr int clear_job_id = wxID_HIGHEST + 11;
+constexpr int reset_calibration_id = wxID_HIGHEST + 12;
 wxString text(std::string_view value)
 {
     return wxString::FromUTF8(value.data(), value.size());
@@ -188,6 +199,11 @@ MainFrame::MainFrame()
     file_menu->Append(wxID_OPEN, "&Open...\tCtrl+O");
     file_menu->Append(wxID_SAVE, "&Export...\tCtrl+S");
     file_menu->Append(export_csv_id, "Export affected lines as &CSV...");
+    file_menu->Append(edit_input_id, "Edit input G-code...\tCtrl+E");
+    file_menu->Append(open_job_id,"Open saved job...");
+    file_menu->Append(save_job_id,"Save job as...");
+    file_menu->Append(remove_file_id,"Remove selected file from job");
+    file_menu->Append(clear_job_id,"Clear job / start fresh...");
     file_menu->AppendSeparator();
     file_menu->Append(wxID_EXIT, "E&xit");
     auto* job_menu = new wxMenu;
@@ -195,6 +211,8 @@ MainFrame::MainFrame()
     job_menu->Append(example_id, "Load &example calibration");
     job_menu->Append(load_profile_id, "Load calibration &profile...");
     job_menu->Append(save_profile_id, "&Save calibration profile...");
+    job_menu->Append(calibration_sample_id, "Create 3x3 calibration sample...");
+    job_menu->Append(reset_calibration_id, "Reset profile / calibration...");
     job_menu->AppendSeparator();
     job_menu->Append(wxID_PREFERENCES, "Settings...");
     auto* menus = new wxMenuBar;
@@ -224,10 +242,28 @@ MainFrame::MainFrame()
                                   wxDefaultPosition, wxDefaultSize, wxST_ELLIPSIZE_MIDDLE);
     path_label_->SetMinSize(wxSize(0, -1));
     outer->Add(path_label_, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 12);
+    auto* file_row=new wxBoxSizer(wxHORIZONTAL);
+    file_row->Add(new wxStaticText(panel,wxID_ANY,"Files / status"),0,wxALIGN_CENTER_VERTICAL|wxRIGHT,8);
+    file_choice_=new wxChoice(panel,wxID_ANY);
+    file_row->Add(file_choice_,1,wxEXPAND|wxRIGHT,8);
+    file_row->Add(new wxButton(panel,edit_input_id,"Edit input..."),0,wxRIGHT,8);
+    file_row->Add(new wxButton(panel,save_job_id,"Save job..."),0);
+    outer->Add(file_row,0,wxEXPAND|wxLEFT|wxRIGHT|wxBOTTOM,12);
+    auto* reset_row=new wxBoxSizer(wxHORIZONTAL);
+    auto* remove_button=new wxButton(panel,remove_file_id,"Remove selected file");
+    remove_button->SetToolTip("Remove the selected entry from this job. Does not delete the file on disk.");
+    reset_row->Add(remove_button,0,wxRIGHT,8);
+    reset_row->Add(new wxButton(panel,clear_job_id,"Clear job / start fresh..."),0,wxRIGHT,8);
+    auto* reset_button=new wxButton(panel,reset_calibration_id,"Reset profile / calibration...");
+    reset_button->SetToolTip("Restore program defaults for the selected file/current settings. Other files, saved profiles and startup preferences are unchanged.");
+    reset_row->Add(reset_button,0);
+    outer->Add(reset_row,0,wxEXPAND|wxLEFT|wxRIGHT|wxBOTTOM,12);
+    file_choice_->Bind(wxEVT_CHOICE,[this](wxCommandEvent& e){select_file(e.GetSelection());});
 
     auto* splitter = new wxSplitterWindow(panel, wxID_ANY, wxDefaultPosition,
                                           wxDefaultSize, wxSP_LIVE_UPDATE);
     auto* settings_panel = new wxScrolledWindow(splitter);
+    settings_panel_=settings_panel;
     settings_panel->SetScrollRate(0, FromDIP(12));
     auto* left = new wxBoxSizer(wxVERTICAL);
     profile_label_ = new wxStaticText(settings_panel, wxID_ANY, "Calibration: current settings", wxDefaultPosition, wxDefaultSize, wxST_ELLIPSIZE_END);
@@ -349,10 +385,32 @@ MainFrame::MainFrame()
     right_layout->Add(summary_, 0, wxEXPAND | wxALL, 8);
     notebook_ = new wxNotebook(right, wxID_ANY);
     changes_ = new ChangeList(notebook_);
-    input_preview_ = new CodeView(notebook_, "Input code");
+    input_panel_=new wxPanel(notebook_);
+    auto* input_layout=new wxBoxSizer(wxVERTICAL);
+    auto* input_actions=new wxBoxSizer(wxHORIZONTAL);
+    inline_edit_=new wxButton(input_panel_,wxID_ANY,"Edit here");
+    inline_save_=new wxButton(input_panel_,wxID_ANY,"Save back");
+    inline_cancel_=new wxButton(input_panel_,wxID_ANY,"Cancel edit");
+    for(auto* button:{inline_edit_,inline_save_,inline_cancel_})input_actions->Add(button,0,wxRIGHT,6);
+    input_layout->Add(input_actions,0,wxALL,6);
+    input_preview_ = new CodeView(input_panel_, "Input code");
+    inline_editor_=new wxStyledTextCtrl(input_panel_,wxID_ANY);
+    inline_editor_->SetName("Editable input G-code");
+    inline_editor_->SetCodePage(wxSTC_CP_UTF8);
+    inline_editor_->StyleSetFont(wxSTC_STYLE_DEFAULT,wxFontInfo(9).Family(wxFONTFAMILY_TELETYPE).FaceName("Consolas"));
+    inline_editor_->StyleClearAll();
+    inline_editor_->SetMarginType(0,wxSTC_MARGIN_NUMBER);inline_editor_->SetMarginWidth(0,65);
+    inline_editor_->SetWrapMode(wxSTC_WRAP_NONE);
+    inline_editor_->SetToolTip("Full input, including lines beyond the preview. Save back keeps a backup; Cancel edit leaves the file unchanged.");
+    input_layout->Add(input_preview_,1,wxEXPAND);
+    input_layout->Add(inline_editor_,1,wxEXPAND);inline_editor_->Hide();
+    input_panel_->SetSizer(input_layout);
+    inline_edit_->Bind(wxEVT_BUTTON,[this](wxCommandEvent&){begin_inline_edit();});
+    inline_save_->Bind(wxEVT_BUTTON,[this](wxCommandEvent&){save_inline_edit();});
+    inline_cancel_->Bind(wxEVT_BUTTON,[this](wxCommandEvent&){end_inline_edit(true);});
     output_preview_ = new CodeView(notebook_, "Output code");
     notebook_->AddPage(changes_, "Changes");
-    notebook_->AddPage(input_preview_, "Input");
+    notebook_->AddPage(input_panel_, "Input");
     notebook_->AddPage(output_preview_, "Output");
     auto* compare = new wxPanel(notebook_);
     auto* compare_layout = new wxBoxSizer(wxVERTICAL);
@@ -385,6 +443,8 @@ MainFrame::MainFrame()
         sync_code_scroll(compare_input_, true, true);
     });
     notebook_->AddPage(compare, "Diff");
+    drawing_=new DrawingView(notebook_);
+    notebook_->AddPage(drawing_, "Drawing preview");
     right_layout->Add(notebook_, 1, wxEXPAND | wxALL, 8);
     right->SetSizer(right_layout);
     splitter->SetMinimumPaneSize(FromDIP(300));
@@ -422,6 +482,18 @@ MainFrame::MainFrame()
     Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { export_file(); }, wxID_SAVE);
     Bind(wxEVT_MENU, [this](wxCommandEvent&) { export_file(); }, wxID_SAVE);
     Bind(wxEVT_MENU, [this](wxCommandEvent&) { export_file(true); }, export_csv_id);
+    Bind(wxEVT_MENU, [this](wxCommandEvent&) { create_calibration_sample(); }, calibration_sample_id);
+    Bind(wxEVT_MENU, [this](wxCommandEvent&) { edit_input(); }, edit_input_id);
+    Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { edit_input(); }, edit_input_id);
+    Bind(wxEVT_MENU,[this](wxCommandEvent&){saved_job(false);},open_job_id);
+    Bind(wxEVT_MENU,[this](wxCommandEvent&){saved_job(true);},save_job_id);
+    Bind(wxEVT_BUTTON,[this](wxCommandEvent&){saved_job(true);},save_job_id);
+    Bind(wxEVT_MENU,[this](wxCommandEvent&){remove_file();},remove_file_id);
+    Bind(wxEVT_BUTTON,[this](wxCommandEvent&){remove_file();},remove_file_id);
+    Bind(wxEVT_BUTTON,[this](wxCommandEvent&){clear_job();},clear_job_id);
+    Bind(wxEVT_MENU,[this](wxCommandEvent&){clear_job();},clear_job_id);
+    Bind(wxEVT_BUTTON,[this](wxCommandEvent&){reset_calibration();},reset_calibration_id);
+    Bind(wxEVT_MENU,[this](wxCommandEvent&){reset_calibration();},reset_calibration_id);
     Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { cancel_operation(); }, wxID_CANCEL);
     Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { set_settings(lean::example_settings()); }, example_id);
     Bind(wxEVT_MENU, [this](wxCommandEvent&) { set_settings(lean::example_settings()); }, example_id);
@@ -445,8 +517,13 @@ MainFrame::MainFrame()
         if(!message.empty()){messages_->show_source_line(changes_->source_line(index));SetStatusText(text(message));}
     });
     Bind(wxEVT_CLOSE_WINDOW, [this](wxCloseEvent& event) {
+        if(!busy_ && event.CanVeto()){
+            bool draft=inline_active_ || input_draft_.has_value();for(const auto& item:files_)draft=draft||item.draft.has_value();
+            if(draft && wxMessageBox("Close and discard retained input editor drafts?","Unsaved input draft",wxYES_NO|wxNO_DEFAULT,this)!=wxYES){event.Veto();return;}
+        }
         if (busy_ && event.CanVeto()) {
             closing_ = true;
+            pending_files_.clear();
             worker_.request_stop();
             SetStatusText("Stopping current operation before closing...");
             Disable();
@@ -500,16 +577,36 @@ void MainFrame::sync_code_scroll(CodeView* source, bool vertical, bool horizonta
 
 void MainFrame::update_buttons()
 {
-    open_->Enable(!busy_);
-    calculate_->Enable(source_ && !busy_);
+    const bool available=!busy_ && !inline_active_;
+    file_choice_->Enable(available);
+    settings_panel_->Enable(available);
+    for(int id:{load_profile_id,save_profile_id,example_id,static_cast<int>(wxID_PREFERENCES)}){
+        GetMenuBar()->Enable(id,available);if(auto* button=FindWindow(id))button->Enable(available);
+    }
+    if(auto* button=FindWindow(edit_input_id))button->Enable(source_ && available);
+    if(auto* button=FindWindow(save_job_id))button->Enable(!files_.empty() && available);
+    for(int id:{remove_file_id,clear_job_id,reset_calibration_id}) {
+        const bool enabled=available && (id!=remove_file_id || active_file_>=0);
+        GetMenuBar()->Enable(id,enabled);if(auto* button=FindWindow(id))button->Enable(enabled);
+    }
+    GetMenuBar()->Enable(open_job_id,available);
+    GetMenuBar()->Enable(calibration_sample_id,available && files_.size()<lean::sessions::max_files);
+    GetMenuBar()->Enable(save_job_id,available && !files_.empty());
+    open_->Enable(available);
+    calculate_->Enable(source_ && available);
     cancel_->Enable(busy_);
     const bool ready = completed_ && completed_->result.success &&
-                       completed_->revision == revision_ && !busy_;
+                       completed_->revision == revision_ && available;
     export_->Enable(ready);
-    GetMenuBar()->Enable(wxID_OPEN, !busy_);
+    GetMenuBar()->Enable(wxID_OPEN, available);
     GetMenuBar()->Enable(wxID_SAVE, ready);
     GetMenuBar()->Enable(export_csv_id, ready);
-    GetMenuBar()->Enable(calculate_id, source_ && !busy_);
+    GetMenuBar()->Enable(edit_input_id,source_ && available);
+    GetMenuBar()->Enable(calculate_id, source_ && available);
+    inline_edit_->Enable(source_ && available);
+    inline_save_->Enable(inline_active_ && !busy_);
+    inline_cancel_->Enable(inline_active_ && !busy_);
+    inline_editor_->Enable(!busy_);
     fields_[override_up]->Enable(up_enabled_->GetValue());
     fields_[override_down]->Enable(down_enabled_->GetValue());
     fields_[min_z]->Enable(minimum_enabled_->GetValue());
@@ -523,11 +620,13 @@ void MainFrame::invalidate()
     if (busy_ && operation_ == lean::job::Kind::calculate) worker_.request_stop();
     completed_.reset();
     changes_->set_result({});
+    drawing_->show(input_drawing_);
     output_preview_->clear();
     compare_output_->clear();
     diff_preview_->clear();
     messages_->Clear();
     summary_->SetLabel(source_ ? "Settings/input changed. Calculate to prepare a new output." : "No calculation yet.");
+    if(active_file_>=0){files_[active_file_].entry.status="Needs calculation";refresh_files();}
     SetStatusText(source_ ? "Ready to calculate." : "Open a G-code file.");
     update_buttons();
 }
@@ -590,9 +689,13 @@ lean::Settings MainFrame::read_settings() const
     s.source_up = numeric(source_up);
     s.drawing_z_max = numeric(drawing_max);
     if (up_enabled_->GetValue()) s.override_up = numeric(override_up);
+    else s.override_up.reset();
     if (down_enabled_->GetValue()) s.override_down = numeric(override_down);
+    else s.override_down.reset();
     if (minimum_enabled_->GetValue()) s.minimum_z = numeric(min_z);
+    else s.minimum_z.reset();
     if (maximum_enabled_->GetValue()) s.maximum_z = numeric(max_z);
+    else s.maximum_z.reset();
     s.frequency = frequency_->GetSelection() == 0 ? lean::Frequency::continuous : lean::Frequency::pen_down;
     s.assume_mm_absolute = assumptions_->GetValue();
     s.skip_redundant_lifts = skip_lifts_->GetValue();
@@ -628,6 +731,7 @@ void MainFrame::start_operation(lean::job::Request request)
 void MainFrame::cancel_operation()
 {
     if (!busy_) return;
+    pending_files_.clear();
     worker_.request_stop();
     // Keep a previously loaded input/result when cancelling open or export.
     if (operation_ == lean::job::Kind::calculate) ++revision_;
@@ -640,13 +744,20 @@ void MainFrame::open_file()
     if (busy_) return;
     wxFileDialog dialog(this, "Open original G-code", "", "",
         "G-code files (*.gcode;*.nc;*.tap)|*.gcode;*.nc;*.tap|All files (*.*)|*.*",
-        wxFD_OPEN | wxFD_FILE_MUST_EXIST);
+        wxFD_OPEN | wxFD_FILE_MUST_EXIST | wxFD_MULTIPLE);
     if (dialog.ShowModal() != wxID_OK) return;
     try {
-        lean::job::Request request;
-        request.kind = lean::job::Kind::open;
-        request.input_path = path_from_wx(dialog.GetPath());
-        start_operation(std::move(request));
+        remember_file();
+        pending_settings_=read_settings();
+        wxArrayString paths;dialog.GetPaths(paths);
+        if(files_.size()+paths.size()>lean::sessions::max_files)throw std::runtime_error("A job supports up to 16 files. Remove unused files first.");
+        for(const auto& path:paths)for(const auto& item:files_){
+            std::error_code error;
+            if(std::filesystem::equivalent(path_from_wx(path),item.entry.path,error))
+                throw std::runtime_error("This input is already in the job. Select it in the file list, or remove it before reopening the disk version.");
+        }
+        for(const auto& path:paths)pending_files_.push_back(path_from_wx(path));
+        next_file();
     } catch (const std::exception& error) {
         wxMessageBox(text(error.what()), "Open failed", wxOK | wxICON_ERROR, this);
     }
@@ -716,6 +827,7 @@ void MainFrame::calculate()
         request.revision = revision_;
         request.source = source_;
         completed_.reset();
+        drawing_->show(input_drawing_);
         changes_->set_result({});
         output_preview_->clear(); compare_output_->clear(); diff_preview_->clear(); messages_->Clear();
         summary_->SetLabel("Calculating from the original input...");
@@ -733,20 +845,31 @@ void MainFrame::receive(wxThreadEvent& event)
     const auto done = event.GetPayload<std::shared_ptr<lean::job::Completion>>();
     update_buttons();
     if (closing_) {
-        if (!done->error.empty()) wxMessageBox(text(done->error), "Operation failed", wxOK | wxICON_ERROR, this);
-        Close();
-        return;
+        closing_=false;Enable();
+        // Apply a completed save before a possible draft-related close veto.
+        CallAfter([this]{Close();});
     }
     if (!done->error.empty()) {
+        if(done->request.kind==lean::job::Kind::open){
+            files_.push_back({{done->request.input_path,done->request.settings,{},"Cannot open: "+done->error},{},{},{},0});
+            refresh_files();next_file();return;
+        }
         SetStatusText("Operation failed; see the error details.");
         if (done->request.kind == lean::job::Kind::calculate) summary_->SetLabel("Calculation failed.");
         wxMessageBox(text(done->error), "Operation failed", wxOK | wxICON_ERROR, this);
         return;
     }
     if (done->cancelled) {
+        pending_files_.clear();
         if (done->request.kind == lean::job::Kind::calculate) summary_->SetLabel("Calculation cancelled. Calculate again when ready.");
         SetStatusText("Operation cancelled. No new files published.");
         return;
+    }
+    if(done->request.kind==lean::job::Kind::save_job){SetStatusText("Saved job: "+text(lean::files::utf8_path(done->request.destination)));return;}
+    if(done->request.kind==lean::job::Kind::open_job){
+        files_.clear();active_file_=-1;
+        for(std::size_t i=0;i<done->entries.size();++i)files_.push_back({std::move(done->entries[i]),{},std::move(done->entry_drawings[i]),{},0});
+        select_file(0);return;
     }
     if (done->request.kind == lean::job::Kind::export_gcode || done->request.kind == lean::job::Kind::export_csv) {
         const auto path = text(lean::files::utf8_path(done->request.destination));
@@ -756,9 +879,20 @@ void MainFrame::receive(wxThreadEvent& event)
         SetStatusText("Export complete (" + text(lean::number(done->elapsed_ms, 0)) + " ms). Original input preserved.");
         return;
     }
-    if (done->request.kind == lean::job::Kind::open) {
+    if (done->request.kind == lean::job::Kind::open || done->request.kind == lean::job::Kind::create_sample || done->request.kind == lean::job::Kind::save_input) {
+        if(done->request.kind==lean::job::Kind::open || done->request.kind==lean::job::Kind::create_sample){
+            std::size_t total=done->loaded->byte_count;
+            for(const auto& item:files_)if(item.entry.source)total+=item.entry.source->byte_count;
+            if(total>lean::sessions::max_bytes){pending_files_.clear();wxMessageBox("Job sources exceed 64 MiB. Remove unused files first.","Job limit",wxOK|wxICON_ERROR,this);return;}
+            files_.push_back({{done->request.input_path,done->request.settings,done->loaded,"Needs calculation"},{},{},{},0});
+            active_file_=static_cast<int>(files_.size())-1;
+            set_settings(done->request.settings);
+        }
+        if(done->request.kind==lean::job::Kind::save_input && inline_active_)end_inline_edit(false);
+        input_draft_.reset();
         input_path_ = done->request.input_path;
         source_ = done->loaded;
+        input_drawing_=std::move(done->drawing);
         invalidate();
         const auto path = text(lean::files::utf8_path(input_path_));
         path_label_->SetLabel(path + " | " + text(source_->encoding));
@@ -767,7 +901,11 @@ void MainFrame::receive(wxThreadEvent& event)
         compare_input_->set_document(std::move(done->input));
         notebook_->SetSelection(1);
         SetStatusText("Input loaded (" + text(lean::number(done->elapsed_ms, 0)) + " ms). Check calibration, then Calculate.");
+        if(done->request.kind==lean::job::Kind::save_input)SetStatusText("Input saved. Original retained in .before-edit.N.bak. Recalculate to update output.");
+        if(done->request.kind==lean::job::Kind::create_sample)SetStatusText("Sample source saved and loaded. Review Drawing preview, then Calculate and Export for corrected coverage.");
+        remember_file();refresh_files();
         Layout();
+        next_file();
         return;
     }
     if (done->request.revision != revision_) {
@@ -787,8 +925,16 @@ void MainFrame::receive(wxThreadEvent& event)
         }
         return;
     }
+    completed_=done->calculated;
+    display_result();
+    remember_file();refresh_files();
+}
+
+void MainFrame::display_result()
+{
     const auto displayed = std::chrono::steady_clock::now();
-    completed_ = done->calculated;
+
+    drawing_->show(completed_->before,completed_->after);
 
     const auto& r = completed_->result;
     std::string diagnostics;
@@ -835,6 +981,34 @@ void MainFrame::receive(wxThreadEvent& event)
     SetStatusText(GetStatusBar()->GetStatusText() + " Display: " + text(lean::number(display_ms, 0)) + " ms.");
 }
 
+void MainFrame::create_calibration_sample()
+{
+    if(busy_ || files_.size()>=lean::sessions::max_files)return;
+    try {
+        remember_file();
+        const auto s=read_settings();
+        // Validate before presenting a save dialog; generation is small and bounded.
+        (void)lean::calibration_sample(s);
+        const auto message="Create nine 5 mm-radius circles, then sew horizontally and vertically through every center.\n\n"
+            "XY extents: X "+lean::number(s.grid.xmin-5)+" to "+lean::number(s.grid.xmax+5)+
+            ", Y "+lean::number(s.grid.ymin-5)+" to "+lean::number(s.grid.ymax+5)+" mm.\n"
+            "Source pen-up Z: "+lean::number(s.source_up)+"; drawing Z: "+lean::number(s.drawing_z_max)+".\n"
+            "Feeds (mm/min): draw "+lean::number(s.drawing_feed.value_or(2000))+
+            ", travel "+lean::number(s.travel_feed.value_or(2000))+
+            ", lower "+lean::number(s.lowering_feed.value_or(400))+
+            ", lift "+lean::number(s.lifting_feed.value_or(900))+".\n\n"
+            "The source template is saved and opened for preview. Calculate and Export to apply the current calibration, height overrides and limits. Boundary circles require an outside-area policy.\n"
+            "Confirm the extents fit your machine/workpiece before plotting.";
+        if(wxMessageBox(text(message),"Calibration coverage sample",wxOK|wxCANCEL|wxICON_INFORMATION,this)!=wxOK)return;
+        wxFileDialog dialog(this,"Save calibration sample source",text(lean::files::utf8_path(input_path_.parent_path())),
+            "calibration-3x3.gcode","G-code files (*.gcode)|*.gcode",wxFD_SAVE);
+        if(dialog.ShowModal()!=wxID_OK)return;
+        lean::job::Request request;request.kind=lean::job::Kind::create_sample;
+        request.settings=s;request.destination=path_from_wx(dialog.GetPath());
+        start_operation(std::move(request));
+    }catch(const std::exception& error){wxMessageBox(text(error.what()),"Cannot create calibration sample",wxOK|wxICON_ERROR,this);}
+}
+
 void MainFrame::export_file(bool csv)
 {
     if (busy_ || !completed_ || !completed_->result.success || completed_->revision != revision_) return;
@@ -857,6 +1031,7 @@ void MainFrame::export_file(bool csv)
 
 void MainFrame::inspect_line(std::size_t source_line,std::size_t output_line)
 {
+    inspected_line_=source_line;
     if(!completed_)return;
     messages_->show_source_line(source_line);
     if(!source_line){SetStatusText("Job-level message; no source line applies.");return;}
@@ -873,4 +1048,155 @@ void MainFrame::inspect_line(std::size_t source_line,std::size_t output_line)
     diff_preview_->show_line(output_line);sync_code_scroll(compare_output_,true,false);
     SetStatusText(visible?wxString("Source line "+std::to_string(source_line)+" | Output line "+std::to_string(output_line)):
                   wxString("Line is beyond the code preview limit; see Changes or the exported file."));
+}
+
+void MainFrame::edit_input()
+{
+    if(busy_ || inline_active_ || !source_)return;
+    InputEditor dialog(this,input_draft_.value_or(source_->text),inspected_line_);
+    const auto action=dialog.ShowModal();
+    if(action==wxID_REVERT){input_draft_.reset();if(active_file_>=0)files_[active_file_].draft.reset();return;}
+    if(action!=wxID_OK)return;
+    input_draft_=dialog.contents();
+    try {
+        lean::job::Request request;
+        request.kind=lean::job::Kind::save_input;request.input_path=input_path_;
+        request.source=source_;request.edited=*input_draft_;request.settings=read_settings();
+        start_operation(std::move(request));
+    }catch(const std::exception& error){wxMessageBox(text(error.what()),"Input not saved; draft retained",wxOK|wxICON_ERROR,this);}
+}
+
+void MainFrame::remember_file()
+{
+    if(active_file_<0 || static_cast<std::size_t>(active_file_)>=files_.size())return;
+    auto& item=files_[active_file_];
+    item.entry.settings=read_settings();item.entry.path=input_path_;item.entry.source=source_;
+    item.result=completed_;item.revision=revision_;item.drawing=input_drawing_;item.draft=input_draft_;
+    if(completed_)item.entry.status=completed_->result.success?"Calculated":"Errors - inspect Messages";
+    else if(source_ && item.entry.status.find("SOURCE CHANGED")==std::string::npos)item.entry.status="Needs calculation";
+}
+void MainFrame::refresh_files()
+{
+    file_choice_->Clear();
+    for(const auto& item:files_)file_choice_->Append(text(lean::files::utf8_path(item.entry.path.filename())+" | "+item.entry.status));
+    file_choice_->SetSelection(active_file_);
+}
+void MainFrame::select_file(int index)
+{
+    if(busy_ || inline_active_ || index<0 || static_cast<std::size_t>(index)>=files_.size())return;
+    try{remember_file();}catch(const std::exception& e){file_choice_->SetSelection(active_file_);wxMessageBox(text(e.what()),"Fix settings before switching files",wxOK|wxICON_ERROR,this);return;}
+    const auto status=files_[index].entry.status;
+    const auto& item=files_[index];
+    active_file_=index;
+    source_=item.entry.source;input_path_=item.entry.path;
+    input_drawing_=item.drawing;input_draft_=item.draft;
+    set_settings(item.entry.settings);
+    files_[index].entry.status=status;
+    revision_=item.revision;completed_=item.result;
+    path_label_->SetLabel(text(lean::files::utf8_path(input_path_)));
+    path_label_->SetToolTip(path_label_->GetLabel());
+    auto input=source_?lean::preview::code(source_->text):lean::preview::Document{};
+    input_preview_->set_document(input);compare_input_->set_document(std::move(input));
+    drawing_->show(input_drawing_);
+    if(completed_)display_result();
+    else {summary_->SetLabel(text(item.entry.status));if(!source_)messages_->ChangeValue(text(item.entry.status));}
+    refresh_files();update_buttons();Layout();
+}
+void MainFrame::next_file()
+{
+    if(pending_files_.empty()){refresh_files();return;}
+    lean::job::Request request;request.kind=lean::job::Kind::open;
+    request.settings=pending_settings_;request.input_path=pending_files_.front();pending_files_.pop_front();
+    start_operation(std::move(request));
+}
+void MainFrame::saved_job(bool save)
+{
+    if(busy_ || inline_active_)return;
+    try {
+        remember_file();
+        if(save && files_.empty())return;
+        wxFileDialog dialog(this,save?"Save job to a new file":"Open saved job", "", "", "GC Lean jobs (*.gcjob)|*.gcjob",save?wxFD_SAVE:wxFD_OPEN|wxFD_FILE_MUST_EXIST);
+        if(dialog.ShowModal()!=wxID_OK)return;
+        lean::job::Request request;request.kind=save?lean::job::Kind::save_job:lean::job::Kind::open_job;
+        request.input_path=path_from_wx(dialog.GetPath());request.destination=request.input_path;
+        if(save)for(const auto& item:files_){
+            if(item.draft)throw std::runtime_error("Save or discard the retained input draft before saving a job.");
+            request.entries.push_back(item.entry);
+        }
+        else if(!files_.empty() && wxMessageBox("Replace the current file list? Save the current job first if you want to retain its settings.","Open saved job",wxYES_NO|wxNO_DEFAULT|wxICON_QUESTION,this)!=wxYES)return;
+        start_operation(std::move(request));
+    }catch(const std::exception& e){wxMessageBox(text(e.what()),"Saved job",wxOK|wxICON_ERROR,this);}
+}
+void MainFrame::remove_file()
+{
+    if(busy_ || inline_active_ || active_file_<0)return;
+    if(input_draft_ && wxMessageBox("Discard this file's retained editor draft?","Remove file",wxYES_NO|wxNO_DEFAULT,this)!=wxYES)return;
+    files_.erase(files_.begin()+active_file_);active_file_=-1;
+    source_.reset();completed_.reset();input_draft_.reset();input_drawing_={};input_path_.clear();
+    input_preview_->clear();compare_input_->clear();invalidate();
+    if(!files_.empty())select_file(0);else{path_label_->SetLabel("Open a file to begin.");refresh_files();}
+}
+
+void MainFrame::reset_calibration()
+{
+    if(busy_ || inline_active_)return;
+    if(wxMessageBox("Reset the current profile/calibration and processing settings to program defaults?\n\nOther files, saved profiles and startup preferences stay unchanged.",
+        "Reset current calibration",wxYES_NO|wxNO_DEFAULT|wxICON_QUESTION,this)!=wxYES)return;
+    set_settings(lean::Settings{});
+    remember_file();
+    SetStatusText("Current calibration reset to program defaults. Recalculate before export.");
+}
+
+void MainFrame::clear_job()
+{
+    if(busy_ || inline_active_)return;
+    if(wxMessageBox("Close all loaded files and reset calibration to program defaults?\n\nUnsaved job settings and editor drafts will be discarded. Files and profiles on disk are not deleted.",
+        "Clear job / start fresh",wxYES_NO|wxNO_DEFAULT|wxICON_QUESTION,this)!=wxYES)return;
+    files_.clear();pending_files_.clear();active_file_=-1;
+    source_.reset();completed_.reset();input_draft_.reset();input_drawing_={};input_path_.clear();
+    inspected_line_=1;
+    input_preview_->clear();compare_input_->clear();
+    set_settings(lean::Settings{});refresh_files();
+    path_label_->SetLabel("Open a file to begin.");path_label_->SetToolTip("");
+    SetStatusText("Job cleared. Files on disk and startup preferences are unchanged.");
+    Layout();
+}
+
+void MainFrame::begin_inline_edit()
+{
+    if(busy_ || inline_active_ || !source_)return;
+    inline_previous_draft_=input_draft_;
+    const auto& contents=input_draft_?*input_draft_:source_->text;
+    inline_editor_->SetText(text(contents));
+    inline_editor_->SetEOLMode(contents.find("\r\n")!=std::string::npos?wxSTC_EOL_CRLF:contents.find('\r')!=std::string::npos?wxSTC_EOL_CR:wxSTC_EOL_LF);
+    inline_editor_->EmptyUndoBuffer();
+    inline_editor_->GotoLine(static_cast<int>(inspected_line_?inspected_line_-1:0));
+    inline_active_=true;
+    input_preview_->Hide();inline_editor_->Show();input_panel_->Layout();
+    invalidate();notebook_->SetSelection(1);inline_editor_->SetFocus();
+    SetStatusText("Editing full input here. Save back keeps a backup; Cancel edit leaves the source unchanged. Finish editing before switching files.");
+}
+
+void MainFrame::save_inline_edit()
+{
+    if(busy_ || !inline_active_ || !source_)return;
+    input_draft_=inline_editor_->GetText().ToStdString(wxConvUTF8);
+    try {
+        lean::job::Request request;request.kind=lean::job::Kind::save_input;
+        request.input_path=input_path_;request.source=source_;request.edited=*input_draft_;request.settings=read_settings();
+        start_operation(std::move(request));
+    }catch(const std::exception& error){wxMessageBox(text(error.what()),"Input not saved; draft retained",wxOK|wxICON_ERROR,this);}
+}
+
+void MainFrame::end_inline_edit(bool discard)
+{
+    if(busy_ || !inline_active_)return;
+    if(discard)input_draft_=inline_previous_draft_;
+    inline_previous_draft_.reset();inline_active_=false;
+    inline_editor_->ClearAll();inline_editor_->EmptyUndoBuffer();inline_editor_->Hide();input_preview_->Show();
+    input_panel_->Layout();update_buttons();
+    if(discard){
+        if(active_file_>=0){files_[active_file_].draft=input_draft_;files_[active_file_].result.reset();files_[active_file_].revision=revision_;}
+        SetStatusText("Inline edit cancelled. Source unchanged; recalculate before exporting.");
+    }
 }

@@ -43,7 +43,7 @@ struct Settings {
     double smoothing{0};
     Grid grid{make_grid()};
     bool subdivide{false};
-    double segment_length{1};
+    double segment_length{3};
     double z_error{0.01};
     Axis x;
     Axis y{0, 250, 0, 0};

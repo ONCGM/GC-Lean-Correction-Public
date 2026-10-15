@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <memory>
 #include <thread>
+#include <deque>
 
 class wxButton;
 class wxCheckBox;
@@ -20,6 +21,8 @@ class wxTextCtrl;
 class ChangeList;
 class CodeView;
 class MessageView;
+class DrawingView;
+class wxStyledTextCtrl;
 
 class MainFrame final : public wxFrame {
 public:
@@ -41,7 +44,7 @@ private:
     lean::Settings advanced_;
     lean::Grid grid_{lean::make_grid()};
     bool subdivide_{};
-    double segment_length_{1}, z_error_{0.01};
+    double segment_length_{3}, z_error_{0.01};
     wxCheckBox* sync_scroll_{};
     wxButton *open_{}, *calculate_{}, *cancel_{}, *export_{};
     wxStaticText *path_label_{}, *summary_{}, *profile_label_{};
@@ -50,6 +53,41 @@ private:
     CodeView *input_preview_{}, *output_preview_{}, *compare_input_{},
              *compare_output_{}, *diff_preview_{};
     ChangeList* changes_{};
+    DrawingView* drawing_{};
+    lean::drawing::Plot input_drawing_;
+    std::optional<std::string> input_draft_;
+    std::size_t inspected_line_{1};
+    void edit_input();
+    wxWindow* input_panel_{};
+    wxStyledTextCtrl* inline_editor_{};
+    wxButton *inline_edit_{}, *inline_save_{}, *inline_cancel_{};
+    bool inline_active_{};
+    std::optional<std::string> inline_previous_draft_;
+    void begin_inline_edit();
+    void save_inline_edit();
+    void end_inline_edit(bool discard);
+    void clear_job();
+    void reset_calibration();
+    struct FileItem {
+        lean::sessions::Entry entry;
+        std::shared_ptr<const Completion> result;
+        lean::drawing::Plot drawing;
+        std::optional<std::string> draft;
+        std::size_t revision{};
+    };
+    std::vector<FileItem> files_;
+    int active_file_{-1};
+    wxChoice* file_choice_{};
+    wxWindow* settings_panel_{};
+    std::deque<std::filesystem::path> pending_files_;
+    lean::Settings pending_settings_;
+    void remember_file();
+    void select_file(int index);
+    void refresh_files();
+    void next_file();
+    void saved_job(bool save);
+    void remove_file();
+    void display_result();
     std::shared_ptr<const lean::Source> source_;
     std::shared_ptr<const Completion> completed_;
     std::filesystem::path input_path_;
@@ -72,6 +110,7 @@ private:
     void receive(wxThreadEvent& event);
     void inspect_line(std::size_t source_line,std::size_t output_line=0);
     void export_file(bool csv = false);
+    void create_calibration_sample();
     void sync_code_scroll(CodeView* source, bool vertical, bool horizontal);
     void load_profile();
     void save_profile();

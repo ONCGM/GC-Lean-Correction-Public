@@ -262,6 +262,12 @@ Import normalize(const Source& source, const Settings& s, std::stop_token stop) 
 }
 }
 
+Source preview_source(const Source& source, const Settings& s, std::vector<std::size_t>& mapping, std::stop_token stop) {
+    auto imported=normalize(source,s,stop);
+    for(const auto& m:imported.mapping) mapping.push_back(m.source);
+    return std::move(imported.source);
+}
+
 Result compatible(const Source& source, const Settings& s, std::stop_token stop) {
     auto imported=normalize(source,s,stop);
     Result r;

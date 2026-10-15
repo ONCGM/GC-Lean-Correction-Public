@@ -1,3 +1,12 @@
+# Preview, input repairs and multiple files — 14 October 2026
+
+Use **Drawing preview** for read-only before/after XY grids and a shared Z graph.
+Use **Edit input...** (Ctrl+E) to repair full input text and save back with a backup.
+**Open G-code** accepts multiple files; select a file to calculate/export with its
+own settings. **File > Save job as / Open saved job** retains source references
+and calibration and detects changed source contents. See [WORKFLOW.md](WORKFLOW.md)
+for limits, encoding behavior and the bundled GUI checks.
+
 ## Native circles — 14 October 2026
 
 G-code compatibility now offers **Keep G2/G3 circles; change Z only**, plus an
@@ -322,3 +331,7 @@ taskbar; the minimum size also adapts so it cannot defeat this fallback.
 
 Load profile, Save profile and Load example calibration are on the top row beside
 the file and calculation buttons.
+
+## Calibration coverage sample and numbered exports
+
+Job > Create 3x3 calibration sample creates nine radius-5 mm circles and two serpentine passes through their centers. Use a regular 3x3 grid and review the displayed extents (5 mm outside the grid). The saved source opens for preview; Calculate and Export apply current calibration. See PART-A-CHECKPOINT.md for steps and limits. Repeated exports and saved jobs now increment a trailing filename counter, preserving existing files and pairing each G-code with its report. New-session segment length defaults to 3 mm; saved settings retain their explicit values.

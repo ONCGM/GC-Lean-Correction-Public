@@ -1,3 +1,122 @@
+# Part B calibration export modal — final clarification, 14 October 2026
+
+Owner explicitly requested saving this requirement. The visible Export calibration
+routine button must open ONE unified modal with an integrated options pane,
+not separate summary/options/save steps.
+
+- Put plot size/bounds, point inset from the plot edges, and output folder/filename
+  controls in a pane inside this same modal. A Browse control may choose a folder;
+  the chosen destination stays visible/editable in the modal.
+- On opening, prefill values from the currently filled-in calibration controls:
+  active grid bounds in grid modes, current X/Y bounds in plane mode. Respect
+  unsaved values currently shown in the application, not just the last saved profile.
+- Show the resulting nine point centers, 5 mm-radius circle extents, two sewing
+  passes through each center, and output destination in this unified workflow.
+- Validate size/inset together so the nine points remain distinct and the layout
+  is meaningful. Show when circles extend beyond the requested plot area.
+- Keep these generation options separate from active calibration measurements;
+  never silently move/rescale stored measurements or overwrite active calibration.
+  Resolve how inset sample positions relate to the existing measured grid and
+  correction interpolation explicitly during implementation.
+- Preserve filename counters and paired report naming. Make clear whether the
+  selected destination receives the source template or corrected output, and
+  retain preview/calculation validation before corrected export. Current behavior
+  saves a source template first, then Calculate/Export creates corrected output.
+- Reuse the existing circle/sewing generator where applicable; remove the need
+  for a separate summary dialog plus separate Save As dialog for this routine.
+
+This is planned Part B work only. No application code changed in this notes turn.
+
+# Part B priorities from final screenshot — 14 October 2026
+
+Owner requested notes for the next session only; do not implement during this
+wrap-up. Complete these UI adjustments before packaging:
+
+1. Fix layout after loading a file / publishing calculation results. Screenshot
+   shows the multiline results summary overlapping notebook tabs and the table
+   header. Owner reports resizing the window normalizes it. Inspect layout/size
+   invalidation after content changes; try the appropriate child/parent Layout
+   and refresh after updating labels, rather than assuming repaint alone fixes
+   geometry. Verify without a manual resize, including display scaling and
+   longer summaries. Cause remains unconfirmed; screenshot is evidence of the
+   visible overlap, not proof of a specific fix.
+2. Move Remove selected file, Clear job / start fresh, and Reset profile /
+   calibration from their separate row into the top toolbar. Group controls by
+   usage/function with simple vertical-bar separator characters (|). Keep all
+   controls reachable at the normal window size and display scaling; check
+   toolbar fit after adding the buttons.
+3. Add a visible "Export calibration routine..." button directly BELOW
+   "Edit calibration grid..." and BEFORE "Surface / travel options..." in the
+   left settings panel. Connect it to the existing 3x3 circle/sewing sample
+   workflow; do not create a second generator. The current entry is under
+   Job > Create 3x3 calibration sample, which the owner could not find. Preserve
+   preview/calculate/export behavior and explain that the first save is the
+   uncorrected source template before corrected export.
+
+Then continue Part B: runtime/license packaging, clean Windows verification,
+release documentation/checksum. Earlier unconfirmed GUI/physical/IDE checks
+remain explicitly open. Part A implementation is saved; no code changes made
+for this screenshot feedback.
+
+# Part A UI follow-up implemented — 14 October 2026
+
+The two owner UI requests below are now implemented, not pending development.
+
+Verification of this UI follow-up: Release, Debug and ASan desktop builds succeeded; all 12 CTest groups passed in each (1.42 s / 10.48 s / 22.97 s). No sanitizer errors in automated tests. These tests cover the reused save/persistence/export behavior; interactive GUI confirmation remains pending. git diff --check passed.
+
+
+
+- Visible buttons below the file selector: Remove selected file, Clear job /
+  start fresh, and Reset profile / calibration; matching menu actions remain.
+- Remove selected file removes only its job entry, with a draft-discard prompt
+  when necessary. It never deletes the original file.
+- Clear job closes every loaded entry, discards in-memory job settings/drafts
+  after confirmation and restores program defaults. Disk files, saved profiles,
+  saved jobs and startup preferences are unchanged.
+- Reset profile / calibration restores all current processing/calibration
+  settings to program defaults after confirmation. It invalidates the selected
+  file's result, keeps that input loaded, and leaves other files/settings and
+  startup-profile preference unchanged. Default segment length remains 3 mm.
+- Input tab now has Edit here, Save back and Cancel edit. Editing loads the full
+  source rather than the truncated preview, with line numbers, undo and the
+  source's newline mode. The separate editor remains available.
+- Entering inline edit invalidates output. Switching files, settings changes,
+  job operations, calculation and export are disabled until Save/Cancel finishes.
+  Save uses the existing worker, encoding/newline handling, external-change
+  detection and .before-edit.N.bak backup. Failed saves retain editable text.
+  Cancel restores any pre-existing retained draft and never writes the source.
+  Closing with an active edit asks before discarding it. Recalculate afterward.
+
+Manual GUI confirmation is still pending for these new controls. Brief check:
+1. On a copy, edit in Input > Edit here; Cancel and confirm disk unchanged.
+2. Edit again, Save back; confirm backup and changed source, then recalculate.
+3. Confirm file switching/export are disabled during an active edit; simulate
+   external source modification and verify a failed save keeps the draft.
+4. Reset current calibration, remove one file, then clear a two-file job; verify
+   scopes above and unchanged disk files. Check the extra action row fits.
+
+Code and notes are saved locally; prior changes preserved, no commit or push.
+Part B packaging remains for a separate session. Do not implement these two UI
+requests again; collect manual feedback, fix any confirmed issues, then package.
+Older notes below describe earlier checkpoints and are superseded where needed.
+
+# Active Part A checkpoint — 14 October 2026
+
+Implemented: 3 mm startup default, nine radius-5 mm circles with horizontal
+and vertical sewing through every center (two crossings each), and automatic
+filename counters for exports/sample sources/saved jobs. The sample replaces
+previous tap wording below. See PART-A-CHECKPOINT.md for behavior, tiles evidence,
+owner checklist and the separate Part B handoff. GUI/physical checks are not
+complete until owner results are recorded. Packaging is reserved for Part B.
+# Current authorized order — 14 October 2026
+
+1. Graphical before/after preview with XY grid and Z graph.
+2. Input G-code editing and save-back for repairs.
+3. TODO 11: independent files and saved jobs.
+4. Verification.
+
+Implemented in this order. Release, Debug and ASan each built and passed all 11 test groups. Owner GUI/physical checks remain; see WORKFLOW.md.
+
 # Latest authorized slice — native G2/G3, 14 October 2026
 
 - [x] Preserve native G17/G90 arcs and original XY/I/J/R words; compensate Z.
@@ -167,10 +286,10 @@ Owner GUI/physical checks are bundled in FEED-CONTROLS.md and remain pending.
 
 ## 11. Support multiple files and saved jobs
 
-- [ ] Provide independent settings/results and error handling per file.
-- [ ] Save source references and processing settings.
-- [ ] Detect changed source contents when reopening jobs.
-- [ ] Keep physical calibration coordinates unchanged when switching drawings.
+- [x] Provide independent settings/results and error handling per file.
+- [x] Save source references and processing settings.
+- [x] Detect changed source contents when reopening jobs.
+- [x] Keep physical calibration coordinates unchanged when switching drawings.
 
 ## 12. Improve responsiveness and inspection
 
@@ -179,7 +298,7 @@ Prioritized before TODO 11 by owner on 14 October 2026.
 - [x] Move G-code opening/export, area preflight and report preparation off the UI thread.
 - [x] Investigate pause paths and add phase timings; original pause is not reproduced.
 - [x] Extend reports for subdivisions, omitted moves, and clearance issues.
-- [ ] Optional: graphical drawing overlay. Existing Diff supplies before/after code inspection.
+- [x] Read-only before/after XY preview and shared Z progress graph (WORKFLOW.md). Existing Diff retains code comparison.
 - [x] Add CSV export including feed edits and diagnostic-only lines.
 - [x] Build Release and pass all nine automated test groups; independently parse CSV/JSON.
 - [ ] Owner GUI checks in INSPECTION.md.
@@ -239,3 +358,67 @@ new GUI checks. Earlier postponed checks remain postponed. Keep Git local; no pu
 - [x] Move profile/example buttons to the top row.
 - [x] Build Release and pass all six automated test groups after these changes.
 - [ ] Owner check: top-row layout, shared bounds when switching modes, grid Cancel/Undo.
+
+# Completion plan additions — 14 October 2026
+
+- [x] Set new-session maximum segment length to 3 mm (core and desktop defaults).
+      Keep the existing permitted range, 0.01 mm Z-error default, and explicit
+      saved profile/job values unchanged. Existing 1 mm profiles still load as 1 mm.
+- [x] Part A: bounded check of Alternating-tiles physical feedback (slower lines,
+      slight wobble). Export uses 1 mm subdivisions: 1,631 drawing moves become
+      24,174 at unchanged F2000. Travel override reduces F6000 to F2000.
+      Saved tiles.gcjob settings differ from the supplied profile/export.
+- [x] Part A: add a calibration sample export using the current 3x3 physical grid,
+      with nine fixed positions corresponding to the user's GRBL-Plotter-style
+      corners, edge midpoints and center reference. Preserve the current work
+      coordinate frame and physical bounds; do not scale to drawing bounds.
+      Allow recording a height at each of the nine points in the existing grid.
+      Export a 5 mm-radius circle at each point, followed by a
+      horizontal and vertical serpentine connection through all nine centers (two crossings per point).
+      Use explicit user-selected pen-up/contact heights and feeds; apply the
+      chosen calibration to the coverage path. Preview/label the visit order.
+      This produces a G-code file only; machine communication is not authorized.
+- [x] Final implementation before release validation/package: when an export
+      filename exists, increment its trailing counter until both G-code and
+      paired report names are available; preserve existing files.
+
+Part A remains verification, confirmed fixes, the calibration sample export,
+and final Release/Debug/ASan plus owner GUI/physical checks. Part B remains
+repeatable Windows packaging, clean-machine verification and final documentation.
+Aim for two sessions; record unresolved evidence rather than claiming untested checks.
+Verification for the 3 mm default: Release desktop rebuilt and all 11 CTest groups passed. Debug/ASan were not rerun for this default-only change.
+
+Part A automated verification: Release/Debug/ASan desktop builds and all 12 test groups passed in each. Owner GUI/physical and IDE checks remain open; see PART-A-CHECKPOINT.md. Part B is reserved for a separate session.
+
+# Owner GUI feedback and wrap-up — 14 October 2026
+
+Owner reports the tested workflow "works decent" and the app complains when
+calibrations are inappropriate. Exact combinations/actions were not recorded;
+this is general positive GUI feedback, not a pass for every checklist item or
+confirmation that every diagnostic was correct. No specific reproducible defect
+was supplied. Owner likes the separate input-editor window.
+
+Requested follow-ups (recorded only; no implementation in this wrap-up):
+- [ ] Add discoverable buttons/actions to remove a loaded file and reset/clear
+      a loaded profile, calibration, or job. File > Remove selected file from job
+      already exists; improve discoverability and define distinct reset scopes.
+      Keep file removal separate from deletion on disk and preserve unsaved edits.
+- [ ] Allow simple editing directly in the Input tab as well as the existing
+      separate editor. Reuse draft/save/cancel, backup, source-change detection
+      and output invalidation behavior; do not silently save or export stale output.
+
+Evidence pool (all under C:\Users\Pereira\Downloads; exact combinations unknown):
+- Alternating-tiles.corrected.gcode.report.json
+- tiles.gcjob
+- Alternating-tiles.gcode
+- tiles-calibration.gc-profile.json
+- Alternating-tiles.corrected.3.gcode
+- Alternating-tiles.corrected.3.gcode.report.json
+- Alternating-tiles.corredted.2.gcode
+- Alternating-tiles.corredted.2.gcode.report.json
+
+No further evidence analysis was requested/performed during this wrap-up.
+Owner requested saving notes and stopping this part to conserve usage (35%).
+Part A implementation and automated checks remain saved; detailed unconfirmed
+GUI/physical/IDE checks remain open. Next session: review these two UI requests
+before packaging, and reconcile their scope with Part B. Packaging has not started.

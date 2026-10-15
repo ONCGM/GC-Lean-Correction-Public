@@ -2,6 +2,8 @@
 #include "core/inspection.h"
 #include "diagnostics.h"
 #include "preview.h"
+#include "drawing.h"
+#include "io/sessions.h"
 #include <filesystem>
 
 namespace lean::job {
@@ -13,11 +15,12 @@ struct Snapshot {
     std::shared_ptr<const Source> source;
     Result result;
     preview::Document output, diff;
+    drawing::Plot before, after;
     preview::Diagnostics diagnostics;
     InspectionCounts counts;
     double calculation_ms{}, preparation_ms{};
 };
-enum class Kind { open, calculate, export_gcode, export_csv };
+enum class Kind { open, create_sample, calculate, export_gcode, export_csv, save_input, open_job, save_job };
 struct Request {
     Kind kind{Kind::calculate};
     std::size_t revision{};
@@ -25,11 +28,16 @@ struct Request {
     std::shared_ptr<const Source> source;
     Settings settings;
     std::shared_ptr<const Snapshot> snapshot;
+    std::string edited;
+    std::vector<sessions::Entry> entries;
 };
 struct Completion {
     Request request;
     std::shared_ptr<const Source> loaded;
     preview::Document input;
+    drawing::Plot drawing;
+    std::vector<sessions::Entry> entries;
+    std::vector<drawing::Plot> entry_drawings;
     std::shared_ptr<Snapshot> calculated;
     bool needs_area_choice{}, cancelled{};
     std::string error;

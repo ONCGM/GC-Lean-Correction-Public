@@ -2,6 +2,8 @@
 #include "core/inspection.h"
 #include "core/parser.h"
 #include <algorithm>
+#include <charconv>
+#include <limits>
 
 #include <fstream>
 #include <random>
@@ -78,6 +80,33 @@ std::string utf8_path(const fs::path& path)
 {
     const auto text = path.u8string();
     return {reinterpret_cast<const char*>(text.data()), text.size()};
+}
+
+fs::path available_name(const fs::path& requested, bool paired_report, std::stop_token stop)
+{
+    auto candidate=fs::absolute(requested);
+    const auto parent=candidate.parent_path(), extension=candidate.extension();
+    auto base=candidate.stem();
+    const auto stem=utf8_path(base);
+    std::uint64_t counter=0;
+    const auto dot=stem.rfind('.');
+    if(dot!=std::string::npos && dot+1<stem.size()) {
+        std::uint64_t parsed{};
+        auto r=std::from_chars(stem.data()+dot+1,stem.data()+stem.size(),parsed);
+        if(r.ec==std::errc{} && r.ptr==stem.data()+stem.size()) {
+            counter=parsed; base=base.stem();
+        }
+    }
+    for(int attempt=0;attempt<100000;++attempt) {
+        detail::check_cancel(stop);
+        auto report=candidate;report+=".report.json";
+        if(!fs::exists(candidate) && (!paired_report || !fs::exists(report)))return candidate;
+        if(counter==std::numeric_limits<std::uint64_t>::max())
+            throw std::runtime_error("Filename counter is exhausted; choose a different name.");
+        auto filename=base; filename+="."+std::to_string(++counter);filename+=extension;
+        candidate=parent/filename;
+    }
+    throw std::runtime_error("Too many occupied filenames; choose a different name.");
 }
 
 Source load(const fs::path& path, std::stop_token stop)

@@ -7,6 +7,10 @@
 namespace lean::files {
 Source load(const std::filesystem::path& path, std::stop_token stop = {});
 std::string utf8_path(const std::filesystem::path& path);
+// Select a free name, incrementing a trailing .N before the extension.
+// Publication still refuses collisions introduced after selection.
+std::filesystem::path available_name(const std::filesystem::path& requested,
+                                     bool paired_report = false, std::stop_token stop = {});
 // Complete staged write; replacement is opt-in for profiles/preferences only.
 void save_document(const std::filesystem::path& path, std::string_view text, bool replace);
 // Never overwrites existing files. The JSON name is output + ".report.json".

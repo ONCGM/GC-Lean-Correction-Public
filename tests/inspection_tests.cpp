@@ -95,13 +95,19 @@ int main(int argc, char** argv)
                 "Background export did not publish both files");
         require(files::load(export_request.destination).text == first.calculated->result.output, "Export changed output");
         auto collision = job::execute(export_request);
-        require(!collision.error.empty() && files::load(export_request.destination).text == first.calculated->result.output,
+        require(collision.error.empty() && collision.request.destination!=export_request.destination &&
+                files::load(collision.request.destination).text==first.calculated->result.output &&
+                fs::exists(collision.request.destination.string()+".report.json") &&
+                files::load(export_request.destination).text == first.calculated->result.output,
                 "Export overwrote an existing file");
         export_request.kind = job::Kind::export_csv; export_request.snapshot = travel.calculated;
         export_request.destination = directory / "clearance.csv";
         require(job::execute(export_request).error.empty(), "CSV export failed");
         require(files::load(export_request.destination).text == csv, "CSV export changed report");
-        require(!job::execute(export_request).error.empty(), "CSV export overwrote an existing file");
+        const auto repeated_csv=job::execute(export_request);
+        require(repeated_csv.error.empty() && repeated_csv.request.destination!=export_request.destination &&
+                files::load(export_request.destination).text==csv && files::load(repeated_csv.request.destination).text==csv,
+                "CSV export overwrote an existing file");
         auto tampered = std::make_shared<job::Snapshot>(*first.calculated);
         tampered->result.output += "G1 X123 Y456\n";
         export_request.snapshot = tampered; export_request.destination = directory / "tampered.csv";
