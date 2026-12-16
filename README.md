@@ -1,15 +1,16 @@
 # GC Lean Correction
 
-Drawing preview / input editing / multiple-file development build · 14 October 2026
+GC Lean Correction is a tool made for compensating GCode against an uneven surface. In case your table or working area is not perfectly flat, measure it and input the difference for this tool and it will output a new path with that difference in mind. Support simples curves, but won't do complex things such as spheres.
 
-Project root: C:\Users\Pereira\Desktop\GC-Lean-Correction
+To use it, download the repo and build it yourself with cmake. I built it with Codex assistance, just point your agent to this repo and ask for it to download and build from it, should be fairly straighforward.
+Feel free to add your own take on it and expand it if needed, MIT license here.
 
 GC Lean Correction is a C++ desktop app for correcting pen-plotter G-code over a tilted surface. The current build manages independent G-code files and saved jobs, previews before/after XY and Z, edits input with backup, applies plane or editable linear-grid correction, follows uneven surfaces with generated drawing segments, and exports G-code plus a JSON report with source/output mapping. Grid profiles retain measurements and resize history.
 
 Development and delivery are focused on Windows. The owner prefers tools and skills that transfer to other projects; there is no commitment to port this app. C++20, wxWidgets, and CMake keep the calculation code separate from platform details.
-
 The first user is the project owner, using a generic GRBL controller and different pens. The project should also be approachable to someone returning to writing code by hand. Favor understandable modules, visible settings, and a useful end-to-end build early.
 
+Drawing preview / input editing / multiple-file development build · 14 October 2026
 ## Read the plan
 
 - [Latest session handoff](docs/HANDOFF.md): committed milestone, verification, working agreement, and proposed next step.
