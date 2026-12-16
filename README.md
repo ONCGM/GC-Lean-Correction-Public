@@ -1,3 +1,4 @@
+![Example Screenshot](https://github.com/ONCGM/GC-Lean-Correction-Public/blob/master/Sample.png)
 # GC Lean Correction
 
 GC Lean Correction is a tool made for compensating GCode against an uneven surface. In case your table or working area is not perfectly flat, measure it and input the difference for this tool and it will output a new path with that difference in mind. Support simples curves, but won't do complex things such as spheres.
