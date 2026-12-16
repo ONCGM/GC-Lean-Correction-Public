@@ -1,3 +1,18 @@
+# Session wrap-up — 15 October 2026
+
+Owner requested stopping after wrap-up with 9% usage remaining. Implementation,
+packaging, checksums and verification results are recorded below. No additional
+build/test run was needed for this documentation-only wrap-up.
+
+Next session: collect clean-Windows and interactive GUI results using the bundled
+CLEAN-WINDOWS-CHECKLIST.md, fix confirmed issues, then reassess release readiness.
+Do not repeat completed implementation or call runtime probing a clean-machine pass.
+Outstanding ASan GUI/IDE and physical checks remain explicitly pending.
+
+The working tree was clean when this wrap-up began. This handoff note is the only
+new change made during wrap-up; no assistant commit or push was performed.
+The delivered ZIP, checksum, verification JSON, quick start and checklist also
+remain in the Codex chat outputs folder. Project package location is below.
 # Windows package candidate — 15 October 2026
 
 Owner authorized rebuilding the final About credit placement and starting the
